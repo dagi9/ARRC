@@ -1,0 +1,54 @@
+ARRC 2.2 — Autonomous Multi-Agent Execution Framework
+Copyright 2026
+
+This product includes software developed by the following third-party
+projects, each distributed under its own license. ARRC is licensed under
+the Apache License 2.0; this NOTICE file does not modify the Apache
+License, and third-party components remain subject to their respective
+licenses.
+
+Third-party components:
+
+1. LiteLLM — Central model gateway/proxy (LiteLLM → NVIDIA NIM)
+   License: MIT (or as distributed by LiteLLM)
+   Project: https://github.com/BerriAI/litellm
+   Notice: Used for model access, routing, retries, and fallbacks.
+           ARRC agents route inference through LiteLLM only; agents
+           never call NVIDIA NIM directly.
+
+2. NVIDIA NIM — Cloud inference provider
+   License: NVIDIA NIM Terms of Service
+   Project: https://build.nvidia.com/
+   Notice: Inference provider accessed via LiteLLM. Availability,
+           quotas, and pricing are governed by NVIDIA's terms. ARRC
+           does not include or redistribute NVIDIA NIM software.
+
+3. FastAPI — Web framework
+   License: MIT
+   Project: https://github.com/tiangolo/fastapi
+
+4. uvicorn — ASGI server
+   License: BSD-3-Clause
+   Project: https://github.com/encode/uvicorn
+
+5. httpx — HTTP client
+   License: BSD-3-Clause
+   Project: https://github.com/encode/httpx
+
+6. redis — Python Redis client
+   License: MIT
+   Project: https://github.com/redis/redis-py
+
+7. PyYAML — YAML parser
+   License: MIT
+   Project: https://github.com/yaml/pyyaml
+
+8. python-dotenv — Environment variable loader
+   License: BSD-3-Clause
+   Project: https://github.com/theskumar/python-dotenv
+
+The ARRC source code itself (arrc/, config/, scripts/, tests/, docs/)
+is copyright 2026 and licensed under the Apache License 2.0 (see LICENSE).
+
+No third-party dependency is claimed to be Apache-licensed merely because
+ARRC is. Each component retains its original license.

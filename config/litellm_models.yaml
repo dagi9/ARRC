@@ -1,0 +1,36 @@
+# ARRC 2.2 LiteLLM Proxy Model Configuration (M6.6)
+# Maps ARRC-facing model aliases to NVIDIA NIM hosted models via LiteLLM.
+# All inference routes through LiteLLM -> NVIDIA NIM.
+# ARRC agents never call NVIDIA NIM directly.
+
+model_list:
+  # Primary model: NVIDIA Nemotron-3.5-Super-VL-120B-A12B via NVIDIA NIM
+  - model_name: nim/nemotron-3.5-super-vl-120b-a12b
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      timeout: 60
+      max_retries: 3
+
+  # Fallback: NVIDIA Nemotron-Mini-4B-Instruct via NVIDIA NIM
+  - model_name: nim/nemotron-mini-4b-instruct
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-mini-4b-instruct
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      timeout: 60
+      max_retries: 3
+
+  # Fallback: NVIDIA Llama-3.1-8B-Instruct via NVIDIA NIM
+  - model_name: nim/llama-3.1-70b-instruct
+    litellm_params:
+      model: nvidia_nim/nvidia/llama-3.1-70b-instruct
+      api_key: os.environ/NVIDIA_NIM_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      timeout: 60
+      max_retries: 3
+
+general_settings:
+  # LiteLLM proxy binds to loopback only (not exposed to public network)
+  # Start with: litellm --config config/litellm_models.yaml --host 127.0.0.1 --port 4000

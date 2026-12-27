@@ -1,0 +1,137 @@
+# =============================================================================
+# ARRC 2.2 — .gitignore
+# Do not commit secrets, databases, caches, or local machine state.
+# =============================================================================
+
+# --- Secrets and credentials (CRITICAL: never publish) ---
+.env
+.env.*
+!config/env.example
+secrets.env
+*.secret
+*.key
+*.pem
+/api
+"api 2"
+*api*
+!config/litellm_models.yaml
+!config/models.yaml
+!config/resources.yaml
+
+# --- Local secrets directory referenced by start_arrc.sh ---
+.config/arrc/secrets.env
+**/secrets.env
+
+# --- SQLite databases (operational data, may contain PII/credentials) ---
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+arrc.db
+arrc.sqlite
+arrc.sqlite3
+
+# --- Redis persistence files ---
+dump.rdb
+appendonly.aof
+appendonly.aof.*
+*.rdb
+
+# --- Python cache and compiled files ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# --- Virtual environments ---
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# --- OS-generated files ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# --- IDE and editor files ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# --- Logs ---
+*.log
+logs/
+/tmp/arrc_*.log
+/tmp/arrc_pids/
+
+# --- Pip and packaging ---
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+
+# --- Jupyter notebooks ---
+.ipynb_checkpoints
+
+# --- mypy ---
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# --- pytest ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Temporary and test artifacts ---
+*.tmp
+*.temp
+test_*.db
+test_*.sqlite
+arrc_test.db
+**/test_*.db
+
+# --- Local machine / user-specific state ---
+*user_specific*
+*local_config*
+
+# --- macOS ---
+*.DS_Store
+
+# =============================================================================
+# End of .gitignore
+# =============================================================================

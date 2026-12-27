@@ -1,0 +1,155 @@
+# ARRC 2.2 Model Routing Configuration (M4)
+# All model aliases map to LiteLLM -> NVIDIA NIM provider.
+# Agents must never call NIM directly; all requests go through LiteLLM.
+
+nim:
+  api_key: "${NVIDIA_API_KEY}"
+  base_url: "https://integrate.api.nvidia.com/v1"
+
+litellm:
+  base_url: "http://localhost:4000"
+  api_key: "${ARRC_LITELLM_API_KEY}"
+  timeout: 60.0
+  max_retries: 3
+
+# Model capability catalog (M4).
+# Capabilities are explicitly configured, not inferred from model names.
+# Availability is set explicitly - never inferred from YAML presence.
+models:
+  nim/nemotron-3.5-super-vl-120b-a12b:
+    deployment_id: nim/nemotron-3.5-super-vl-120b-a12b
+    provider: nim
+    context_window: 131072
+    max_output_tokens: 4096
+    supports_tools: true
+    supports_structured_output: true
+    supports_vision: true
+    supports_streaming: true
+    availability: AVAILABLE
+    priority: 70
+    fallback_eligible: true
+  nim/nemotron-mini-4b-instruct:
+    deployment_id: nim/nemotron-mini-4b-instruct
+    provider: nim
+    context_window: 131072
+    max_output_tokens: 4096
+    supports_tools: true
+    supports_structured_output: true
+    supports_vision: false
+    supports_streaming: true
+    availability: UNAVAILABLE
+    priority: 60
+    fallback_eligible: true
+  nim/llama-3.1-70b-instruct:
+    deployment_id: nim/llama-3.1-70b-instruct
+    provider: nim
+    context_window: 131072
+    max_output_tokens: 4096
+    supports_tools: true
+    supports_structured_output: true
+    supports_vision: false
+    supports_streaming: true
+    availability: UNAVAILABLE
+    priority: 80
+    fallback_eligible: true
+
+# Role-based model preferences (M4).
+# Each role maps to an ordered list of preferred model aliases.
+model_routing:
+  default_model: "nim/nemotron-3.5-super-vl-120b-a12b"
+  require_independent_qa_model: true
+  fallback_max_attempts: 3
+  routing_timeout: 60.0
+
+  roles:
+    orchestrator:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+    planner:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+    researcher:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+    frontend_builder:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+    backend_builder:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+    specialized_builder:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+    qa_reviewer:
+      - nim/nemotron-mini-4b-instruct
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    auditor:
+      - nim/nemotron-mini-4b-instruct
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    innovation_analyst:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+      - nim/nemotron-mini-4b-instruct
+
+  task_categories:
+    planning:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    research:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    coding:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    debugging:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    verification:
+      - nim/nemotron-mini-4b-instruct
+    code_review:
+      - nim/nemotron-mini-4b-instruct
+    summarization:
+      - nim/nemotron-mini-4b-instruct
+    communication:
+      - nim/nemotron-mini-4b-instruct
+    general_reasoning:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+
+  complexity:
+    LOW:
+      - nim/nemotron-mini-4b-instruct
+    MEDIUM:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    HIGH:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    CRITICAL:
+      - nim/llama-3.1-70b-instruct
+      - nim/nemotron-3.5-super-vl-120b-a12b
+
+  # Fallback chain per role (tried in order when primary is unavailable)
+  fallbacks:
+    orchestrator:
+      - nim/nemotron-mini-4b-instruct
+    planner:
+      - nim/nemotron-mini-4b-instruct
+    researcher:
+      - nim/nemotron-mini-4b-instruct
+    frontend_builder:
+      - nim/nemotron-mini-4b-instruct
+    backend_builder:
+      - nim/nemotron-mini-4b-instruct
+    specialized_builder:
+      - nim/nemotron-mini-4b-instruct
+    qa_reviewer:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    auditor:
+      - nim/nemotron-3.5-super-vl-120b-a12b
+    innovation_analyst:
+      - nim/nemotron-mini-4b-instruct
+
+  context_budgets:
+    nim/nemotron-mini-4b-instruct: 4000
+    nim/nemotron-3.5-super-vl-120b-a12b: 8000
+    nim/llama-3.1-70b-instruct: 32000
+
+# Provider-specific rate limit hints (configure from NVIDIA NIM docs)
+provider_limits:
+  nim:
+    rpm_default: 100
+    tpm_default: 50000
+    safety_margin: 0.9
