@@ -23,7 +23,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging as _logging
+import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from arrc.bash_exec.executor import BashExecutor
@@ -36,6 +38,11 @@ from arrc.mcp.modular_server import (
     register_workspace_tools,
 )
 from arrc.mcp.pse_server import PSEServer
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent),
+)
 
 
 # ----------------------------------------------------------------------
@@ -75,7 +82,7 @@ _bash_manifest = CapabilityManifest(
     permissions=["bash:run"],
 )
 
-_executor = BashExecutor(agent_id="kilo-mcp", workspace="/home/dagmawi/Documents/projects/swarm_gateway")
+_executor = BashExecutor(agent_id="kilo-mcp", workspace=_DEFAULT_WORKSPACE_ROOT)
 
 _services_initialized = False
 

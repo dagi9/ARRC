@@ -16,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -33,7 +34,7 @@ def _run_stdio(messages: list[str]) -> list[dict]:
         capture_output=True,
         text=True,
         timeout=10,
-        cwd="/home/dagmawi/Documents/projects/swarm_gateway",
+        cwd=str(Path(__file__).resolve().parent.parent),
     )
     responses = []
     for line in proc.stdout.strip().split("\n"):
@@ -85,7 +86,7 @@ def test_tools_call_bash():
             "arguments": {
                 "command": "printf",
                 "args": ["%s-%s", "mcp", "works"],
-                "cwd": "/home/dagmawi/Documents/projects/swarm_gateway",
+                "cwd": str(Path(__file__).resolve().parent.parent),
             },
         }, 3),
     ])

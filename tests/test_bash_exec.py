@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -48,7 +49,7 @@ async def test_command_with_args():
 async def test_working_directory():
     """Working directory is respected."""
     ex = BashExecutor("agent-1")
-    result = await ex.execute("pwd", [], cwd="/home/dagmawi/Documents/projects/swarm_gateway")
+    result = await ex.execute("pwd", [], cwd=str(Path(__file__).resolve().parent.parent))
     assert result.status == "success"
     assert result.exit_code == 0
     assert "swarm_gateway" in result.stdout.strip()

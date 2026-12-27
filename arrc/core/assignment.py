@@ -18,6 +18,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+import os
+from pathlib import Path
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent),
+)
 
 # Maps capability short-names (used in task specs) to the actual tool
 # names enforced by the permission service. Unknown capabilities pass
@@ -412,7 +419,7 @@ class AgentAssigner:
                 role=AgentRole(role),
                 model=model,
                 resource_allocation={"model": model, "role": role},
-                permission_boundary={"workspace": "/home/dagmawi/Documents/projects/swarm_gateway"},
+                permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT},
             )
         except ValueError:
             # Duplicate id — derive a unique one.
@@ -422,7 +429,7 @@ class AgentAssigner:
                 role=AgentRole(role),
                 model=model,
                 resource_allocation={"model": model, "role": role},
-                permission_boundary={"workspace": "/home/dagmawi/Documents/projects/swarm_gateway"},
+                permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT},
             )
 
         tools = self._tools_for_role(role, required_capabilities)

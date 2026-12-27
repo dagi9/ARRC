@@ -126,8 +126,20 @@ Edit `config/.env` (copy from `config/env.example`) and set:
 - `NVIDIA_API_KEY` — your NVIDIA NIM API key (required for real inference; obtain from https://build.nvidia.com/)
 - `ARRC_LITELLM_BASE_URL` — LiteLLM proxy URL (default: `http://localhost:4000`)
 - `ARRC_MAX_AGENTS` — maximum concurrent agents (default: 7, hard limit)
+- `ARRC_WORKSPACE_ROOT` — workspace root directory (default: project root; used for file tool sandboxing)
 
 Free inference availability depends on provider terms and quotas; ARRC does not guarantee provider access.
+
+### Configuration precedence
+
+Configuration is resolved in this order (later sources override earlier ones):
+
+1. **Defaults** — built-in defaults in `arrc/core/config.py`
+2. **YAML files** — `config/models.yaml` and `config/resources.yaml`
+3. **Environment variables** — `ARRC_*` prefixed variables (e.g., `ARRC_LITELLM_BASE_URL`, `NVIDIA_API_KEY`)
+4. **User secrets** — `${HOME}/.config/arrc/secrets.env` loaded by `scripts/start_arrc.sh` for LiteLLM proxy authentication
+
+Never commit `.env` or any file containing real secrets.
 
 ---
 
@@ -135,14 +147,24 @@ Free inference availability depends on provider terms and quotas; ARRC does not 
 
 ### System dependencies
 
-- Linux Mint 27 (Ubuntu 26.04-based) or similar Linux
+- Linux (Linux Mint 27 / Ubuntu 26.04-based or similar)
 - Python 3.10+
 - `redis-server`
 - `python3-pip` (or `python3-venv`)
 
 ### Python dependencies
 
+ARRC is not distributed as a PyPI package — install dependencies directly:
+
 ```bash
+python3 -m pip install fastapi uvicorn httpx redis pyyaml python-dotenv litellm
+```
+
+### Virtual environment (recommended)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python3 -m pip install fastapi uvicorn httpx redis pyyaml python-dotenv litellm
 ```
 
@@ -154,6 +176,24 @@ redis-server --daemonize yes --port 6379
 
 # Verify
 redis-cli ping
+```
+
+### Configuration
+
+```bash
+# Copy the safe template (never commit .env with real secrets)
+cp config/env.example .env
+
+# Edit .env and set your NVIDIA_API_KEY (required for real inference)
+```
+
+Optional user secrets for LiteLLM proxy authentication (loaded by `start_arrc.sh`):
+
+```bash
+mkdir -p ~/.config/arrc
+chmod 700 ~/.config/arrc
+echo "LITELLM_MASTER_KEY=your-master-key" > ~/.config/arrc/secrets.env
+chmod 600 ~/.config/arrc/secrets.env
 ```
 
 ---

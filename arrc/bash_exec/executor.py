@@ -24,6 +24,12 @@ import signal
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
+from pathlib import Path
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent),
+)
 
 
 def _now() -> str:
@@ -95,7 +101,9 @@ class BashExecutor:
     ) -> None:
         self.agent_id = agent_id
         self.agent_role = agent_role or "backend_builder"
-        self.workspace = os.path.realpath(workspace or "/home/dagmawi/Documents/projects/swarm_gateway")
+        self.workspace = os.path.realpath(
+            workspace or _DEFAULT_WORKSPACE_ROOT
+        )
         self._counter = 0
         self._running: dict[str, asyncio.subprocess.Process] = {}
         self._role_permissions = self._get_role_permissions()

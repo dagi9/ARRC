@@ -13,9 +13,11 @@ AgentRuntime instances.
 from __future__ import annotations
 
 import asyncio
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from arrc.core.agent_registry import AgentInfo, AgentRegistry, AgentRole, AgentStatus
@@ -61,6 +63,11 @@ from arrc.mcp.modular_server import (
     _set_communication_service,
 )
 from arrc.persistence.database import Database, get_db
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent),
+)
 
 
 def _now() -> str:
@@ -254,7 +261,7 @@ class Orchestrator:
             await self._modular_mcp.activate_module(ws_manifest.module_id)
             # Wire bash executor to the bash.execute tool
             from arrc.bash_exec.executor import BashExecutor
-            executor = BashExecutor(agent_id="arrc-core", workspace="/home/dagmawi/Documents/projects/swarm_gateway")
+            executor = BashExecutor(agent_id="arrc-core", workspace=_DEFAULT_WORKSPACE_ROOT)
             self._modular_mcp.set_executor("arrc-workspace", "bash.execute", executor)
             # Wire workspace tool handlers
             self._modular_mcp.set_executor("arrc-workspace", "workspace.read_file", workspace_read_file)
@@ -535,7 +542,7 @@ class Orchestrator:
                 role=role,
                 model=model,
                 resource_allocation={"model": model, "role": role.value},
-                permission_boundary={"workspace": "/home/dagmawi/Documents/projects/swarm_gateway"},
+                permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT},
             )
         except RuntimeError as exc:
             # Agent cap reached — leave task pending, will retry next loop
@@ -1423,7 +1430,7 @@ class Orchestrator:
                 role=AgentRole(role),
                 model=spawn_model,
                 resource_allocation={"model": spawn_model, "role": role},
-                permission_boundary={"workspace": "/home/dagmawi/Documents/projects/swarm_gateway"},
+                permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT},
             )
             # Persist the agent row so tasks.assigned_agent_id FK holds.
             self.db.execute(

@@ -19,6 +19,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent),
+)
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -85,7 +90,7 @@ class ArtifactManager:
     def __init__(
         self,
         db,
-        workspace_root: str = "/home/dagmawi/Documents/projects/swarm_gateway",
+        workspace_root: str = _DEFAULT_WORKSPACE_ROOT,
     ) -> None:
         self.db = db
         self.workspace_root = os.path.realpath(workspace_root)

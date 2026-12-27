@@ -26,6 +26,13 @@ from arrc.core.communication_service import CommunicationService
 from arrc.core.logging import logger
 from arrc.core.permissions import get_permission_service
 from arrc.persistence.database import Database
+from pathlib import Path
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent),
+)
+
 
 def _validate_path(workspace_root: str, path: str) -> str:
     """Validate and canonicalize a path within the workspace.
@@ -877,7 +884,7 @@ class ModularMCP:
         params_with_root = dict(params)
         if "_workspace_root" not in params_with_root:
             params_with_root["_workspace_root"] = (
-                os.path.realpath("/home/dagmawi/Documents/projects/swarm_gateway")
+                _DEFAULT_WORKSPACE_ROOT
             )
         params_with_root["_agent_id"] = agent_id
         params_with_root["_agent_role"] = agent_role

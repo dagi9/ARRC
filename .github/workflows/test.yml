@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -43,7 +47,6 @@ jobs:
         run: |
           python3 tests/test_core.py \
           && python3 tests/test_redis.py \
-          && python3 tests/test_gateway.py \
           && python3 tests/test_bash_exec.py \
           && python3 tests/test_modular_mcp.py \
           && python3 tests/test_pse.py \

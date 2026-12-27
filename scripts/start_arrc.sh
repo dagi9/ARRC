@@ -135,9 +135,9 @@ if command -v litellm >/dev/null 2>&1; then
             # Model health check: non-blocking, separate from proxy readiness
             log "Checking LiteLLM model health (non-blocking)..."
             if command -v python3 >/dev/null 2>&1; then
-                python3 - <<'PY' 2>/dev/null || true
+                ARRC_WORKSPACE_ROOT="$BASE_DIR" python3 - <<'PY' 2>/dev/null || true
 import asyncio, sys, os
-sys.path.insert(0, "/home/dagmawi/Documents/projects/swarm_gateway")
+sys.path.insert(0, os.environ.get("ARRC_WORKSPACE_ROOT", ""))
 from arrc.core.gateway_client import GatewayClient
 
 async def check():
