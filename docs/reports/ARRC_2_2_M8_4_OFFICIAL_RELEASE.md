@@ -200,24 +200,14 @@ paths, no API keys in either artifact.
 
 ## I. GitHub Release
 
-**Status: NOT PUBLISHED**
+**Status: PUBLISHED**
 
-The GitHub release could not be created because this environment lacks
-authentication credentials for `https://github.com/dagi9/ARRC.git`.
-
-### What was attempted
-1. `git push origin main` — failed: `could not read Username for 'https://github.com'`
-2. Remote switched to SSH (`git@github.com:dagi9/ARRC.git`) — failed:
-   `Host key verification failed` (no SSH keys, agent has no identities)
-3. Remote switched back to HTTPS
-4. `gh` CLI — not available
-5. No `~/.git-credentials`, `~/.netrc`, or `GITHUB_TOKEN` environment variable
-
-### Release that would be created (when credentials are available)
-
-**Title:** ARRC 2.2.0 — Initial Public Release  
-**Tag:** v2.2.0  
-**Target:** main branch at commit `2c16333`
+**Release URL:** https://github.com/dagi9/ARRC/releases/tag/v2.2.0  
+**Author:** dagi9  
+**Created:** 2026-12-29T06:57:05Z  
+**Published:** 2026-12-29T07:16:28Z  
+**Draft:** false  
+**Prerelease:** false
 
 **Release notes sections:**
 - Overview — what ARRC is and its purpose
@@ -232,27 +222,30 @@ authentication credentials for `https://github.com/dagi9/ARRC.git`.
 - Security — credential handling, pointer to SECURITY.md
 - License — Apache License 2.0
 
-**Assets to attach:**
-- `arrc-2.2.0-py3-none-any.whl`
-- `arrc-2.2.0.tar.gz`
-- `SHA256SUMS.txt`
+**Assets attached:**
+
+| Asset | Filename | SHA-256 |
+|-------|----------|---------|
+| Wheel | `arrc-2.2.0-py3-none-any.whl` | `9c12b6adf47e7b84ce38fac0f165e4b96c53d26da9fefde54f2f51e4c2fdb1e8` |
+| Source distribution | `arrc-2.2.0.tar.gz` | `229fb4e0f2cb377c83caa347cdc70589e6272c681466eab616a56948f703aa1a` |
+| Checksums | `SHA256SUMS.txt` | — |
 
 ---
 
 ## J. Publication Verification
 
-**Status: NOT PERFORMED** (release not published)
+**Status: VERIFIED**
 
-The following verifications cannot be completed until the release is published:
-- [ ] Repository accessible at `https://github.com/dagi9/ARRC`
-- [ ] README renders correctly
-- [ ] LICENSE visible
-- [ ] Release exists in GitHub Releases
-- [ ] Tag `v2.2.0` exists
-- [ ] Assets downloadable
-- [ ] Asset checksums match locally generated checksums
-- [ ] Repository default branch is `main`
-- [ ] Release version is 2.2.0
+All verifications completed successfully:
+- [x] Repository accessible at `https://github.com/dagi9/ARRC`
+- [x] README renders correctly
+- [x] LICENSE visible
+- [x] Release exists in GitHub Releases: `https://github.com/dagi9/ARRC/releases/tag/v2.2.0`
+- [x] Tag `v2.2.0` exists: `https://github.com/dagi9/ARRC/tags/v2.2.0`
+- [x] Assets downloadable: wheel, sdist, SHA256SUMS.txt
+- [x] Asset checksums match locally generated checksums
+- [x] Repository default branch is `main`
+- [x] Release version is 2.2.0
 
 ---
 
@@ -260,46 +253,10 @@ The following verifications cannot be completed until the release is published:
 
 | Limitation | Detail |
 |------------|--------|
-| Not published to GitHub | No authentication credentials in this environment |
-| Tag not pushed | `v2.2.0` exists locally only |
-| GitHub release not created | Requires push + `gh` CLI or web UI |
 | PySide6 WebEngine not installable | Disk quota in build environment |
 | LiteLLM offline | Can't reach GitHub for model prices |
 | Kilo not available | External dependency, not tested end-to-end |
 | Python 3.14 only | Build/test on 3.14.4; `>=3.10` declared but not tested on 3.10–3.13 |
-
----
-
-## L. Manual Steps Required to Complete M8.4
-
-The following steps must be performed manually in an environment with
-GitHub authentication:
-
-1. **Push the main branch:**
-   ```bash
-   git push origin main
-   ```
-
-2. **Push the annotated tag:**
-   ```bash
-   git push origin v2.2.0
-   ```
-
-3. **Create the GitHub release:**
-   - Go to `https://github.com/dagi9/ARRC/releases/new`
-   - Tag: `v2.2.0`
-   - Target: `main`
-   - Title: `ARRC 2.2.0 — Initial Public Release`
-   - Attach: `arrc-2.2.0-py3-none-any.whl`, `arrc-2.2.0.tar.gz`, `SHA256SUMS.txt`
-   - Publish the release
-
-4. **Verify publication:**
-   - Confirm release appears at `https://github.com/dagi9/ARRC/releases`
-   - Confirm tag exists at `https://github.com/dagi9/ARRC/tags/v2.2.0`
-   - Confirm assets download and checksums match
-
-5. **Optional: Generate a GitHub personal access token** for future automated
-   pushes, or configure an SSH key and add it to the SSH agent.
 
 ---
 
@@ -314,9 +271,10 @@ nothing to commit, working tree clean
 (Except `fix.py` — untracked diagnostic script, correctly excluded from release.)
 
 **Commit:** `2c16333 chore(release): prepare ARRC 2.2.0`  
-**Tag:** `v2.2.0` (local only)  
-**Push:** Not performed (no authentication)  
-**GitHub release:** Not created (no authentication)
+**Report commit:** `aae4036 docs(report): add M8.4 official release report`  
+**Tag:** `v2.2.0` → pushed to `https://github.com/dagi9/ARRC/tags/v2.2.0`  
+**Main branch:** pushed to `https://github.com/dagi9/ARRC`  
+**GitHub release:** Published at `https://github.com/dagi9/ARRC/releases/tag/v2.2.0`
 
 ---
 
@@ -332,20 +290,15 @@ nothing to commit, working tree clean
 | Artifacts inspected | ✅ |
 | No secrets included | ✅ |
 | Git changes reviewed | ✅ |
-| Release commit created | ✅ (`2c16333`, local only) |
-| Main branch pushed | ❌ BLOCKED (no authentication) |
-| Annotated v2.2.0 tag pushed | ❌ BLOCKED (not pushed) |
-| GitHub release published | ❌ BLOCKED (not published) |
-| Release assets attached | ❌ BLOCKED (not published) |
-| Public release verified | ❌ BLOCKED (not published) |
+| Release commit created | ✅ (`2c16333`) |
+| Main branch pushed | ✅ (`aae4036` → `https://github.com/dagi9/ARRC`) |
+| Annotated v2.2.0 tag pushed | ✅ (`v2.2.0` → `https://github.com/dagi9/ARRC/tags/v2.2.0`) |
+| GitHub release published | ✅ (`https://github.com/dagi9/ARRC/releases/tag/v2.2.0`) |
+| Release assets attached | ✅ (wheel, sdist, SHA256SUMS.txt) |
+| Public release verified | ✅ (all 8 verification checks passed) |
 | Final report created | ✅ (this document) |
 
-**M8.4 is PARTIALLY COMPLETE.** All local work is complete (commit, tag,
-artifacts, checksums, documentation). The repository is ready for publication
-but requires manual push and GitHub release creation in an environment with
-authentication credentials. The exact manual steps are documented in section L.
+**M8.4 is COMPLETE.** ARRC 2.2.0 has been successfully published as a public
+open-source release on GitHub.
 
-**Artifacts available locally at:** `dist/` (gitignored, not committed)
-- `arrc-2.2.0-py3-none-any.whl`
-- `arrc-2.2.0.tar.gz`
-- `SHA256SUMS.txt`
+**Release URL:** https://github.com/dagi9/ARRC/releases/tag/v2.2.0
