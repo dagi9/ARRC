@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R2.1 Independent Acceptance Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Mode:** STRICT READ-ONLY FORENSIC VERIFICATION  
 **Audit Date:** 2026-12-27  
 **Report Path:** `docs/reports/ARRC_2_2_M6_6_R2_1_INDEPENDENT_AUDIT.md`

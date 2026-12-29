@@ -148,7 +148,7 @@ async def test_fresh_database_initialization():
     db, tmp_name = await _make_db()
     try:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        assert version == 16, f"Expected version 16, got {version}"
+        assert version == 17, f"Expected version 17, got {version}"
         # Verify key tables exist
         tables = db.execute(
             "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
@@ -161,6 +161,7 @@ async def test_fresh_database_initialization():
             "adaptive_concurrency_state",
             "local_resource_snapshots",
             "reservation_leases",
+            "task_leases",
             "queue_entries",
             "provider_request_events",
         ):
@@ -196,7 +197,7 @@ async def test_v6_to_v7_migration():
     db.connect()
     db.migrate()
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    assert version == 16, f"Expected version 16, got {version}"
+    assert version == 17, f"Expected version 17, got {version}"
     rows = db.execute("SELECT * FROM tasks").fetchall()
     assert len(rows) == 1, "Existing task data should be preserved"
     # Verify new tables exist
@@ -216,7 +217,7 @@ async def test_migration_idempotency():
         v1 = db.execute("PRAGMA user_version").fetchone()[0]
         db.migrate()
         v2 = db.execute("PRAGMA user_version").fetchone()[0]
-        assert v1 == v2 == 16
+        assert v1 == v2 == 17
     finally:
         db.close()
         os.unlink(tmp_name)

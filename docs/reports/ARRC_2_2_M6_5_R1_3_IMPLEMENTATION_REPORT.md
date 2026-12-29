@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R1.3 Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation:** M6.5-R1.3 — Accounting Idempotency and Transport-Level Governance  
 **Implementation Date:** 2026-12-26  
 **Report Path:** `docs/reports/ARRC_2_2_M6_5_R1_3_IMPLEMENTATION_REPORT.md`  
@@ -254,7 +254,7 @@ All 5 consecutive runs pass with unique temporary workspaces (`tempfile.mkdtemp(
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 12 (unchanged — no migration run against production) |
 | integrity_check | ok |
 | journal_mode | wal |

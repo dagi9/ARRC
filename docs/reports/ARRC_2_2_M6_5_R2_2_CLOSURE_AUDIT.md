@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R2.2 Final Independent Operational Integrity Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit:** M6.5-R2.2 — Final Independent Operational Integrity Audit  
 **Audit Mode:** STRICT READ-ONLY  
 **Audit Date:** 2026-12-26  
@@ -32,7 +32,7 @@ No source code, production database, configuration, credentials, or existing tes
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 12 |
 | integrity_check | ok |
 | journal_mode | wal |
@@ -43,7 +43,7 @@ No source code, production database, configuration, credentials, or existing tes
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
+| Path | `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
 | user_version | 12 |
 | integrity_check | ok |
 
@@ -404,7 +404,7 @@ The following must be documented as known limitations:
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 12 |
 | integrity_check | ok |
 | journal_mode | wal |

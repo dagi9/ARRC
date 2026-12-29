@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R1 Implementation Report: Operational Integrity Remediation
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.5-R1 — Critical Operational Integrity Remediation  
 **Report Date:** 2026-12-26  
 **Environment:** Linux Mint 27, Intel Celeron N4120 @ 1.10 GHz, 3.76 GB RAM, Python 3.14.4, Redis 8.0.5 (port 6379), LiteLLM port 4000 (not running), NVIDIA API key not configured  
@@ -544,7 +544,7 @@ All 14 runnable suites: **discovered, collected, executed, passed** with zero fa
 
 ## R. Production Database Safety Confirmation
 
-- **Path:** `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db`
+- **Path:** `/path/to/ARRC/arrc.db`
 - **user_version:** 8 (unchanged)
 - **journal_mode:** WAL
 - **integrity_check:** ok

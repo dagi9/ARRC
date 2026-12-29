@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R1.2 Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation:** M6.5-R1.2 — Dispatch Semantics, Cross-Process Governance and Test Reliability Remediation  
 **Implementation Date:** 2026-12-26  
 **Report Path:** `docs/reports/ARRC_2_2_M6_5_R1_2_IMPLEMENTATION_REPORT.md`  
@@ -343,7 +343,7 @@ All runs passed independently with no manual cleanup between runs.
 - **integrity_check:** ok (unchanged)
 - **journal_mode:** wal (unchanged)
 - **All tables:** Empty (0 rows each)
-- **Backup:** `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` — verified read-only, integrity ok
+- **Backup:** `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` — verified read-only, integrity ok
 - **No migrations executed** against production
 - **No test writes** to production database path (all tests use temporary databases)
 

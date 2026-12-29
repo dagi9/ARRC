@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 1: Operational Workspace Tools — Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation Date:** 2026-12-24  **Environment:** Linux Mint 27, Intel Celeron N4120, 8 GB RAM  
 **Python:** 3.14.4 | **Redis:** 8.0.5 (running on port 6379)  
 **Status:** COMPLETE — All 87 tests passing across 13 test files
@@ -322,7 +322,7 @@ Task → COMPLETED
 - `ArtifactManager` has SHA-256 integrity hashing, workspace containment
 - All 13 test files pass (87 tests total)
 - Redis is running on port 6379
-- LiteLLM binary exists at `/home/dagmawi/.local/bin/litellm` but is not running
+- LiteLLM binary exists at `/path/to/.local/bin/litellm` but is not running
 
 ### Assumptions (to be validated during implementation)
 - LiteLLM proxy can be started on port 4000 and responds to `/v1/chat/completions`

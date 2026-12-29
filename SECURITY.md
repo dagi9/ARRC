@@ -15,12 +15,14 @@ the `main` branch receives fixes.
 Security vulnerabilities should be reported privately, **not** as public GitHub
 issues.
 
-Please email the maintainer with a description of the issue, steps to
-reproduce, and any suggested remediation. Do not include API keys, credentials,
-or other secrets in your report.
+Please report security vulnerabilities privately using the repository's
+security advisory mechanism (GitHub "Report a vulnerability" or a private
+security advisory), **not** as public GitHub issues. Include a description
+of the issue, steps to reproduce, and any suggested remediation. Do not
+include API keys, credentials, or other secrets in your report.
 
-We will acknowledge receipt of your report and work with you to understand and
-address the issue.
+We will acknowledge receipt of your report and work with you to understand
+and address the issue.
 
 ## Security practices in ARRC
 

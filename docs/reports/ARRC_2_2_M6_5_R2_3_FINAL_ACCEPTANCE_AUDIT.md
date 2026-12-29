@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R2.3 Final Independent Acceptance Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit:** M6.5-R2.3 — Final Independent Acceptance Audit  
 **Audit Mode:** STRICT READ-ONLY FORENSIC VERIFICATION  
 **Audit Date:** 2026-12-26  
@@ -34,9 +34,9 @@ Remaining limitations are P2/P3 only (dashboard in-memory sessions, missing Secu
 | Item | Value |
 |------|-------|
 | Platform | Linux Mint 27, Python 3.14.4 |
-| Project root | `/home/dagmawi/Documents/projects/swarm_gateway` |
+| Project root | `/path/to/ARRC` |
 | Production DB | `arrc.db` (read-only, untouched) |
-| Backup | `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` (read-only) |
+| Backup | `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` (read-only) |
 | Redis | 8.0.5, port 6379 (running) |
 | LiteLLM | Port 4000 configured, NOT running |
 | NVIDIA API key | Not configured |
@@ -53,7 +53,7 @@ Remaining limitations are P2/P3 only (dashboard in-memory sessions, missing Secu
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | **13** (not 12 as claimed in R2.x reports) |
 | integrity_check | ok |
 | journal_mode | wal |
@@ -65,7 +65,7 @@ Remaining limitations are P2/P3 only (dashboard in-memory sessions, missing Secu
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
+| Path | `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
 | user_version | 12 |
 | integrity_check | ok |
 | journal_mode | wal |
@@ -673,7 +673,7 @@ All 22 mandatory acceptance criteria are independently verified as PASS. No P0 o
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 13 |
 | integrity_check | ok |
 | journal_mode | wal |

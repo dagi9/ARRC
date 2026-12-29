@@ -1,7 +1,7 @@
 # ARRC 2.0 — Final Implementation Report
 
 **Project:** ARRC 2.0 — Autonomous Multi-Agent System  
-**Location:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Location:** `/path/to/ARRC`  
 **OS:** Linux Mint 27 (kernel 7.0.0-48-generic x86_64)  
 **Hardware:** Intel Celeron N4120, 4 GB RAM, eMMC storage  
 **Inference:** Cloud-based NVIDIA NIM  
@@ -116,7 +116,7 @@ Example execution result:
 Register in Kilo's MCP configuration:
 ```
 Command: python3 -m arrc.mcp.stdio_server
-Working directory: /home/dagmawi/Documents/projects/swarm_gateway
+Working directory: /path/to/ARRC
 ```
 
 ### Quick Verification
@@ -167,7 +167,7 @@ Returns the `bash.execute` tool definition.
 
 ### Prerequisites
 
-LiteLLM is installed via uv at `/home/dagmawi/.local/share/uv/tools/litellm/`. The CLI is at `/home/dagmawi/.local/bin/litellm`.
+LiteLLM is installed via uv at `/path/to/.local/share/uv/tools/litellm/`. The CLI is at `/path/to/.local/bin/litellm`.
 
 Your `NVIDIA_API_KEY` should already be in `.env`.
 
@@ -178,7 +178,7 @@ Your `NVIDIA_API_KEY` should already be in `.env`.
 redis-server --daemonize yes --port 6379
 
 # 2. Start LiteLLM proxy
-/home/dagmawi/.local/bin/litellm --port 4000 --model_list /home/dagmawi/Documents/projects/swarm_gateway/config/models.yaml
+/path/to/.local/bin/litellm --port 4000 --model_list /path/to/ARRC/config/models.yaml
 
 # 3. Start ARRC Core
 ./scripts/start_arrc.sh

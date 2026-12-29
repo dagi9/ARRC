@@ -1,7 +1,7 @@
 # ARRC 2.2 — M7.1: Open-Source Publication Preparation
 
 **Publication Readiness Report**  
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **GitHub owner:** `dagi9`  
 **Target repository:** `dagi9/ARRC`  
 **License:** Apache License 2.0  
@@ -68,9 +68,9 @@ These files were identified by filename pattern (`api*`) and content inspection.
 
 | Item | Risk | Description |
 |------|------|-------------|
-| `.env` | Secrets / user paths | Contains `NVIDIA_API_KEY=your-nvidia-api-key-here` (placeholder) and user-specific path `/home/dagmawi/...`. Excluded by `.gitignore`. Should not be committed. |
+| `.env` | Secrets / user paths | Contains `NVIDIA_API_KEY=your-nvidia-api-key-here` (placeholder) and user-specific path `/path/to/...`. Excluded by `.gitignore`. Should not be committed. |
 | `arrc.db` | Operational data / PII | 716 KB SQLite database containing agents, tasks, artifacts, audit logs. Excluded by `.gitignore`. Must not be committed. |
-| `start_arrc.sh` | User path reference | References `${HOME}/.config/arrc/secrets.env` and hardcodes `/home/dagmawi/Documents/projects/swarm_gateway` in an inline Python block. Excluded? No — this is a tracked script. Should be parameterized before publication (MEDIUM). |
+| `start_arrc.sh` | User path reference | References `${HOME}/.config/arrc/secrets.env` and hardcodes `/path/to/ARRC` in an inline Python block. Excluded? No — this is a tracked script. Should be parameterized before publication (MEDIUM). |
 
 ### MEDIUM
 
@@ -205,7 +205,7 @@ Dependencies required: Python 3.10+, redis-server, fastapi, uvicorn, httpx, redi
 | Blocker | Description | Resolution |
 |---------|-------------|------------|
 | Git not initialized | Repository is not a Git repo; no `main` branch | Initialize Git (`git init`), create `main` branch, make initial commit excluding secret files via `.gitignore` |
-| `start_arrc.sh` hardcodes user path | Contains `/home/dagmawi/Documents/projects/swarm_gateway` | Parameterize with `$BASE_DIR` or environment variable |
+| `start_arrc.sh` hardcodes user path | Contains `/path/to/ARRC` | Parameterize with `$BASE_DIR` or environment variable |
 
 ### MEDIUM — acceptable to address after initial publication
 
@@ -230,7 +230,7 @@ Dependencies required: Python 3.10+, redis-server, fastapi, uvicorn, httpx, redi
 
 ```bash
 # 1. Initialize Git
-cd /home/dagmawi/Documents/projects/swarm_gateway
+cd /path/to/ARRC
 git init
 git branch -m main
 

@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R2.1 Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6-R2.1 — Qualification Safety Remediation  
 **Report Date:** 2026-12-27  
 **Report Path:** `docs/reports/ARRC_2_2_M6_6_R2_1_IMPLEMENTATION_REPORT.md`
@@ -195,7 +195,7 @@ Usage persists in `provider_quota_usage` table across process restarts. Window s
 - foreign_key_check: [] (no violations)
 - New tables: `provider_quota_config`, `provider_quota_usage`
 - Existing tables and data: preserved
-- Backup at `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db`: **not modified**
+- Backup at `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db`: **not modified**
 
 ---
 

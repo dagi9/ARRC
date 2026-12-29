@@ -18,7 +18,7 @@ except ImportError:  # pragma: no cover - yaml is optional at import time
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-CONFIG_DIR = BASE_DIR / "config"
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 
 
 @dataclass

@@ -1,6 +1,6 @@
 # ARRC 2.2 — M1–M6 Consolidated Forensic Audit Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Type:** Comprehensive architecture, integration, security, reliability, execution, and resource-governance audit  
 **Audit Mode:** READ-ONLY (no source code modifications)  
 **Audit Date:** 2026-12-26  

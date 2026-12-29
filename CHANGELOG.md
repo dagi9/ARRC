@@ -2,7 +2,7 @@
 
 All notable changes to ARRC 2.2 are documented in this file.
 
-## [2.2.0] — Unreleased
+## [2.2.0]
 
 ### Added
 

@@ -1,6 +1,6 @@
 # ARRC 2.0 — Operational Validation, Stress Testing & Hardening Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Date:** 2026-12-23  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 4 GB RAM, eMMC  
 **Total Tests:** 67/67 passing (after fixes)
@@ -97,10 +97,10 @@ The stop script terminates services in reverse order: Dashboard → PSE → Modu
 
 ### LiteLLM Installation Status
 
-- **Installed:** Yes, via uv at `/home/dagmawi/.local/share/uv/tools/litellm/`
-- **CLI:** `/home/dagmawi/.local/bin/litellm` available
+- **Installed:** Yes, via uv at `/path/to/.local/share/uv/tools/litellm/`
+- **CLI:** `/path/to/.local/bin/litellm` available
 - **Python import:** Not importable from system `python3` (isolated uv environment)
-- **Proxy start:** `/home/dagmawi/.local/bin/litellm --port 4000 --model_list config/models.yaml`
+- **Proxy start:** `/path/to/.local/bin/litellm --port 4000 --model_list config/models.yaml`
 
 ### NVIDIA NIM Configuration
 
@@ -315,7 +315,7 @@ This is a **simulation**, not actual agent execution. Agents never run code, nev
 
 2. **No real NVIDIA NIM integration tested** — All LiteLLM tests use mocks. Real NVIDIA NIM requires:
    - Valid `NVIDIA_API_KEY` in `.env`
-   - LiteLLM proxy running: `/home/dagmawi/.local/bin/litellm --port 4000 --model_list config/models.yaml`
+   - LiteLLM proxy running: `/path/to/.local/bin/litellm --port 4000 --model_list config/models.yaml`
    - Verified accessible models in `config/models.yaml`
 
 3. **Dashboard is stdlib http.server, not FastAPI** — Architecture doc updated to reflect this.

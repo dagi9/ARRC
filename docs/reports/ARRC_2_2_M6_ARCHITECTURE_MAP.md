@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 6: Advanced Resource Governance — Architecture Map
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6 — Advanced Resource Governance  
 **Schema Version:** 7  
 **Status:** COMPLETE

@@ -1,6 +1,6 @@
 # ARRC 2.1 — Final Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Completion Date:** 2026-12-23  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 4 GB RAM, eMMC  
 **Inference:** Cloud-based NVIDIA NIM via LiteLLM gateway  
@@ -224,7 +224,7 @@ redis-server --daemonize yes --port 6379
 # Get your key from https://build.nvidia.com/
 
 # 3. Start LiteLLM proxy
-/home/dagmawi/.local/bin/litellm --port 4000 --model_list config/models.yaml
+/path/to/.local/bin/litellm --port 4000 --model_list config/models.yaml
 
 # 4. Start ARRC Core
 ./scripts/start_arrc.sh

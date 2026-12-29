@@ -115,13 +115,13 @@ Agent → GatewayClient → LiteLLM Proxy → Provider (e.g., NVIDIA NIM)
 
 - `GatewayClient` implements async HTTP (urllib), retries with exponential backoff + jitter, timeouts, error classification (429/502/503 retryable; 400/401/404 non-retryable), and rate-limit handling
 - LiteLLM proxy binds to loopback only (not exposed to public network)
-- Model configuration is in `config/litellm_models.yaml` and `config/models.yaml`
+- Model configuration is in `arrc/config/litellm_models.yaml` and `arrc/config/models.yaml`
 - Agents never call providers directly
 - Model qualification and free-inference eligibility are enforced before routing
 
 ### Provider configuration
 
-Edit `config/.env` (copy from `config/env.example`) and set:
+Edit `.env` (copy from `config/env.example`) and set:
 
 - `NVIDIA_API_KEY` — your NVIDIA NIM API key (required for real inference; obtain from https://build.nvidia.com/)
 - `ARRC_LITELLM_BASE_URL` — LiteLLM proxy URL (default: `http://localhost:4000`)
@@ -135,7 +135,7 @@ Free inference availability depends on provider terms and quotas; ARRC does not 
 Configuration is resolved in this order (later sources override earlier ones):
 
 1. **Defaults** — built-in defaults in `arrc/core/config.py`
-2. **YAML files** — `config/models.yaml` and `config/resources.yaml`
+2. **YAML files** — `arrc/config/models.yaml` and `arrc/config/resources.yaml`
 3. **Environment variables** — `ARRC_*` prefixed variables (e.g., `ARRC_LITELLM_BASE_URL`, `NVIDIA_API_KEY`)
 4. **User secrets** — `${HOME}/.config/arrc/secrets.env` loaded by `scripts/start_arrc.sh` for LiteLLM proxy authentication
 
@@ -154,19 +154,37 @@ Never commit `.env` or any file containing real secrets.
 
 ### Python dependencies
 
-ARRC is not distributed as a PyPI package — install dependencies directly:
+ARRC uses only the Python standard library at runtime. Optional extras are
+declared in `pyproject.toml`:
 
-```bash
-python3 -m pip install fastapi uvicorn httpx redis pyyaml python-dotenv litellm
-```
+| Dependency | Required for |
+|------------|-------------|
+| PyYAML >= 6.0, < 7.0 | Core config loading (model catalog, resource limits) |
+| PySide6 >= 6.0, < 7.0 (`[desktop]` extra) | Desktop GUI command center |
+| pytest >= 8.0 (`[dev]` extra) | Running the test suite |
 
-### Virtual environment (recommended)
+Install ARRC from local source:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install fastapi uvicorn httpx redis pyyaml python-dotenv litellm
+pip install .              # core profile
+pip install .[desktop]     # core + desktop GUI
+pip install .[dev]         # core + test dependencies
 ```
+
+Or use the installation script with profiles:
+
+```bash
+./scripts/install_arrc.sh --profile core      # core only
+./scripts/install_arrc.sh --profile mcp       # core + MCP server (no extra deps)
+./scripts/install_arrc.sh --profile desktop   # core + PySide6 GUI
+```
+
+`fastapi`, `uvicorn`, `httpx`, `redis` (Python package), `python-dotenv`, and
+`litellm` are **not** ARRC library dependencies. `litellm` is an external
+proxy service; the Dashboard uses stdlib `http.server`; GatewayClient uses
+stdlib `urllib`.
 
 ### Redis
 
@@ -187,12 +205,13 @@ cp config/env.example .env
 # Edit .env and set your NVIDIA_API_KEY (required for real inference)
 ```
 
-Optional user secrets for LiteLLM proxy authentication (loaded by `start_arrc.sh`):
+Optional user secrets for LiteLLM proxy authentication (loaded by
+`scripts/start_arrc.sh`):
 
 ```bash
 mkdir -p ~/.config/arrc
 chmod 700 ~/.config/arrc
-echo "LITELLM_MASTER_KEY=your-master-key" > ~/.config/arrc/secrets.env
+# Create secrets.env with your LiteLLM master key (placeholder shown)
 chmod 600 ~/.config/arrc/secrets.env
 ```
 
@@ -200,31 +219,60 @@ chmod 600 ~/.config/arrc/secrets.env
 
 ## 7. How to run it
 
+### Option A: Installation script (recommended)
+
 ```bash
 # 1. Clone / extract the repository
 cd swarm_gateway
 
-# 2. Configure environment
-cp config/env.example .env
+# 2. Install (core profile by default)
+./scripts/install_arrc.sh --profile core
+
+# 3. The installer creates .env from config/env.example if absent
 # Edit .env and set your NVIDIA_API_KEY (required for real inference)
 
-# 3. Install Python dependencies
-python3 -m pip install fastapi uvicorn httpx redis pyyaml python-dotenv litellm
+# 4. Activate the virtual environment
+source .venv/bin/activate
 
-# 4. Start Redis (if not already running)
+# 5. Start Redis (if not already running)
 redis-server --daemonize yes --port 6379
 
-# 5. Start the system
+# 6. Start the system
 ./scripts/start_arrc.sh
 
-# 6. Access the dashboard
+# 7. Access the dashboard
 # Open http://localhost:8080 in your browser
 
-# 7. Stop the system
+# 8. Stop the system
 ./scripts/stop_arrc.sh
 ```
 
-The startup script loads `.env` if present, starts Redis, LiteLLM proxy (if installed), ARRC Core, Modular MCP, PSE MCP, and Dashboard.
+### Option B: Manual launch
+
+After activating the virtual environment (`source .venv/bin/activate`):
+
+| Component | Command |
+|-----------|---------|
+| Core (Orchestrator) | `python -m arrc.core.orchestrator_entry` |
+| MCP stdio server | `python -m arrc.mcp.stdio_server` |
+| Desktop (GUI) | `python -m arrc.desktop.main` (requires `[desktop]` profile) |
+| Full system | `./scripts/start_arrc.sh` |
+| Stop system | `./scripts/stop_arrc.sh` |
+
+The startup script loads `.env` if present, starts Redis, LiteLLM proxy (if
+installed), ARRC Core, Modular MCP, PSE MCP, and Dashboard.
+
+### Connecting to Kilo (MCP)
+
+ARRC provides a stdio MCP server at `arrc.mcp.stdio_server`. See
+`docs/KILO_INTEGRATION.md` for the complete onboarding journey:
+
+1. Install ARRC (core or mcp profile)
+2. Configure Kilo's MCP client to launch `python -m arrc.mcp.stdio_server`
+3. Verify tool discovery (`bash.execute`) and invocation
+
+Do not claim MCP is connected merely because configuration exists — verify
+through Kilo's MCP server status.
 
 ---
 
@@ -260,6 +308,9 @@ python3 tests/test_m67.py
 # Swarm reliability / M6.8
 python3 tests/test_m68.py
 
+# M7.8 (task lease, recovery, agent reassignment)
+python3 tests/test_m78.py
+
 # Full integration / Milestone 9
 python3 tests/test_integration.py
 ```
@@ -275,8 +326,8 @@ Some tests require external services (Redis, LiteLLM) or provider keys and may b
 
 ## 9. Current limitations and development status
 
-- **Implemented:** M1 through M6.8 (agent execution intelligence + swarm reliability)
-- **Not implemented:** M6.9+ (future milestones not begun)
+- **Implemented:** M1 through M8.3 (agent execution intelligence + swarm reliability + release engineering)
+- **Not implemented:** M9+ (future milestones not begun)
 - Mock LiteLLM server used in tests; real integration requires `litellm` package and `NVIDIA_API_KEY`
 - NVIDIA NIM model availability and quotas are not known — verify against current NIM catalog
 - Dashboard uses long-polling (no WebSocket dependency)

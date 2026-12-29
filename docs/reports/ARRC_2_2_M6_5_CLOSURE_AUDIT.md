@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5 Closure Audit Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Type:** Read-only forensic verification of M6.5 implementation  
 **Audit Date:** 2026-12-26  
 **Audit Mode:** READ-ONLY (no source code modifications, no production database modifications)  
@@ -280,7 +280,7 @@ A bounded deterministic E2E test was constructed (`/tmp/kilo/test_e2e_m65.py`) e
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 8 (already migrated to latest) |
 | journal_mode | WAL |
 | integrity_check | ok |

@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.7: Agent Execution Intelligence
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.7 — Agent Execution Intelligence  
 **Date:** 2026-12-27  
 **Status:** Complete  
@@ -181,7 +181,7 @@ Execution records are structured and queryable (SQLite): task creation, decompos
 
 All tests use isolated temporary SQLite databases and workspaces; no live provider inference, no API credits, no production DB modifications.
 
-**Command:** `cd /home/dagmawi/Documents/projects/swarm_gateway && python3 tests/test_m67.py`
+**Command:** `cd /path/to/ARRC && python3 tests/test_m67.py`
 
 **Result: All 20 M6.7 tests pass (0 failures):**
 

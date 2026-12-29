@@ -1,6 +1,6 @@
 # ARRC 2.2 — M1–M6 Final Consolidated Report: Audit & Remediation
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Report Date:** 2026-12-26  
 **Environment:** Linux Mint 27, Intel Celeron N4120 @ 1.10 GHz, 3.76 GB RAM, Python 3.14.4, Redis 8.0.5 (port 6379)
 
@@ -176,7 +176,7 @@ These are infrastructure/configuration items outside the scope of code fixes:
 
 | Issue | Component | Severity | Required Action |
 |-------|-----------|----------|-----------------|
-| LiteLLM server not running | Port 4000 | HIGH | Start `/home/dagmawi/.local/bin/litellm --port 4000 --model_list config/models.yaml` |
+| LiteLLM server not running | Port 4000 | HIGH | Start `/path/to/.local/bin/litellm --port 4000 --model_list config/models.yaml` |
 | NVIDIA_API_KEY not configured | `config/env.example` | HIGH | Set valid NVIDIA API key for real provider calls |
 | All model availability UNKNOWN | `config/models.yaml` | MEDIUM | Verify models against live provider |
 | No dashboard authentication | `arrc/dashboard/server.py` | HIGH | Add authentication middleware |

@@ -1,6 +1,6 @@
 # ARRC 2.1 — Command 0: Architecture Inspection Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Status:** Inspection complete — no code modified  
 **Audited files:** All `arrc/core/`, `arrc/mcp/`, `arrc/persistence/`, `arrc/dashboard/`, `arrc/bash_exec/`, `tests/`, `scripts/`, `config/`, `docs/`
 

@@ -1,6 +1,6 @@
 # ARRC 2.2 — Independent Forensic Audit: Post-Fix Quota Integrity and Runtime Routing
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit mode:** STRICT READ-ONLY FORENSIC VERIFICATION  
 **Date:** 2026-12-27  
 **Auditor:** Kilo (debug agent)  

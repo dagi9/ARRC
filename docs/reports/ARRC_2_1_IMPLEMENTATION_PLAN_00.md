@@ -1,6 +1,6 @@
 # ARRC 2.1 — Command 0: Implementation Plan
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Based on:** `docs/ARRC_2_1_INSPECTION.md` (inspection report)  
 **Status:** Implementation-ready plan — no code modified yet
 

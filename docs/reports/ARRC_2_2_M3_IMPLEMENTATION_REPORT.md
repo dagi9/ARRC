@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 3: Agent Communication & Collaboration — Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation Date:** 2026-12-25  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 8 GB RAM  
 **Python:** 3.14.4 | **Redis:** 8.0.5 (port 6379) | **LiteLLM:** port 4000  
@@ -296,12 +296,12 @@ Communication tools are added to the AgentRuntime's tool list based on role perm
 redis-server --daemonize yes --port 6379
 
 # Start LiteLLM (optional, for model inference)
-/home/dagmawi/.local/bin/litellm --port 4000 --model_list config/models.yaml
+/path/to/.local/bin/litellm --port 4000 --model_list config/models.yaml
 ```
 
 ### Run Tests
 ```bash
-cd /home/dagmawi/Documents/projects/swarm_gateway
+cd /path/to/ARRC
 python3 tests/test_m3.py
 ```
 

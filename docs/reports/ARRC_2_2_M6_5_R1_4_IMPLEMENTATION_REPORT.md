@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R1.4 Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.5-R1.4 — Transport-Level RPM Event Correction  
 **Mode:** IMPLEMENTATION — STRICT SCOPE  
 **Report Date:** 2026-12-26  

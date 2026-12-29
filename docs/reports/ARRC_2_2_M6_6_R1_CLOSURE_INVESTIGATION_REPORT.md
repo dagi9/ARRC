@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R1 Closure Investigation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6-R1 — Production Model Routing, Inference Reliability and AgentRuntime Remediation  
 **Report Date:** 2026-12-27  
 **Report Path:** `docs/reports/ARRC_2_2_M6_6_R1_CLOSURE_INVESTIGATION_REPORT.md`
@@ -225,7 +225,7 @@ All model-selection paths were inspected:
 |-------|--------|----------|
 | Production DB unmodified | VERIFIED | user_version=13, integrity_check=ok |
 | No migrations against production | VERIFIED | Read-only access only |
-| Backup unmodified | VERIFIED | `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
+| Backup unmodified | VERIFIED | `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
 | `.env` permissions | FIXED | 664 → 600 |
 | `api` file permissions | FIXED | 664 → 600 |
 | `secrets.env` permissions | VERIFIED | 600 (file), 700 (directory) |

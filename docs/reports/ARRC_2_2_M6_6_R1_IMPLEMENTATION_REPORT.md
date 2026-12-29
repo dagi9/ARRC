@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R1 Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6-R1 — Production Model Routing, Inference Reliability and AgentRuntime Remediation  
 **Report Date:** 2026-12-27  
 **Report Path:** `docs/reports/ARRC_2_2_M6_6_R1_IMPLEMENTATION_REPORT.md`
@@ -358,7 +358,7 @@ The FAIL (dispatch events = 0) is under investigation. The event creation code i
 - No migrations run against production
 - No schema changes
 - No test fixtures using production data
-- Backup at `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db`: **not modified**
+- Backup at `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db`: **not modified**
 - All tests used isolated temporary databases under `/tmp`
 
 ---

@@ -35,7 +35,6 @@ from arrc.mcp.modular_server import (
     CapabilityManifest,
     ModuleStatus,
     get_workspace_tool_manifest,
-    register_workspace_tools,
 )
 from arrc.mcp.pse_server import PSEServer
 
@@ -175,7 +174,7 @@ async def handle_request(request: dict[str, Any]) -> dict[str, Any] | None:
                     agent_id="kilo-user",
                     agent_role="backend_builder",
                 )
-                if "error" in result:
+                if result.get("error") is not None:
                     return _make_error(req_id, -32603, result["error"])
                 # Format for MCP tools/call response
                 res = result.get("result", result)
@@ -213,7 +212,7 @@ async def handle_request(request: dict[str, Any]) -> dict[str, Any] | None:
 
         if method == "mcp.health":
             health = await mcp.get_health_status()
-            return _make_result(req_id, {k: v.value for k, v in health.items()})
+            return _make_result(req_id, health)
 
         # PSE methods
         if method == "pse.report_problem":

@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6 Live NVIDIA NIM and LiteLLM Integration Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6 — Live NVIDIA NIM and LiteLLM Integration  
 **Report Date:** 2026-12-26  
 **Report Path:** `docs/reports/ARRC_2_2_M6_6_LIVE_NIM_LITELLM_INTEGRATION_REPORT.md`
@@ -68,7 +68,7 @@ Response returns through LiteLLM → GatewayClient → AgentRuntime
 | Operating system | Linux Mint 27 |
 | Python version | 3.14.4 |
 | LiteLLM version | 1.115.0 |
-| LiteLLM executable | `/home/dagmawi/.local/bin/litellm` (uv-managed) |
+| LiteLLM executable | `/path/to/.local/bin/litellm` (uv-managed) |
 | Redis | 8.0.5, running on 127.0.0.1:6379 |
 | Production DB schema | user_version=13, integrity_check=ok |
 | Local gateway address | `http://127.0.0.1:4000` |
@@ -337,7 +337,7 @@ Production database: **unmodified** (user_version=13, integrity_check=ok)
 - No migrations run against production
 - No schema changes
 - No test fixtures using production data
-- Backup at `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db`: **not modified**
+- Backup at `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db`: **not modified**
 - All tests used isolated temporary databases under `/tmp`
 
 ---

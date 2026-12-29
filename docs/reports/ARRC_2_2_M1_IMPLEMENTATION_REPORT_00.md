@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 1: Operational Workspace Tools — Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation Date:** 2026-12-24  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 4 GB RAM  
 **Python:** 3.14.4 | **Redis:** 8.0.5  
@@ -57,7 +57,7 @@ The implementation follows a **centralized gateway + modular MCP** architecture:
 **`start()` method** (lines 97-106):
 - Registers workspace module via `get_workspace_tool_manifest()` and `mcp.register_module()`
 - Activates module via `mcp.activate_module()`
-- Wires `bash.execute` handler via `BashExecutor(agent_id="arrc-core", workspace="/home/dagmawi/Documents/projects/swarm_gateway")` and `mcp.set_executor("arrc-workspace", "bash.execute", executor)`
+- Wires `bash.execute` handler via `BashExecutor(agent_id="arrc-core", workspace="/path/to/ARRC")` and `mcp.set_executor("arrc-workspace", "bash.execute", executor)`
 
 **`_delegate_task()`** (line 388):
 - Passes `tools=self._get_role_tools(role.value)` to `AgentRuntime`

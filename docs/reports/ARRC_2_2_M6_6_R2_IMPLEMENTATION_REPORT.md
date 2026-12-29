@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R2 Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6-R2 — Multi-Provider Model Discovery & Qualification  
 **Report Date:** 2026-12-27  
 **Report Path:** `docs/reports/ARRC_2_2_M6_6_R2_IMPLEMENTATION_REPORT.md`

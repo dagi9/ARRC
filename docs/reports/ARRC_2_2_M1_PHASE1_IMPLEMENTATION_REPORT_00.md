@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 1: Operational Workspace Tools — Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** ARRC 2.2 Milestone 1 — Operational Workspace Tools  
 **Date:** 2026-12-24  
 **Status:** ✅ COMPLETE — All tests passing

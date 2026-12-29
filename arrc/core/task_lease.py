@@ -99,6 +99,7 @@ class TaskLeaseManager:
     def __init__(self, db: Database, default_ttl_seconds: float = 300.0) -> None:
         self.db = db
         self.default_ttl_seconds = default_ttl_seconds
+        self._lease_counter = 0
 
     # ------------------------------------------------------------------
     # Lease acquisition
@@ -122,7 +123,8 @@ class TaskLeaseManager:
         ttl = ttl_seconds or self.default_ttl_seconds
         now = _now()
         expires = self._expires_at(now, ttl)
-        lease_id = f"lease-{task_id}-{int(time.time() * 1000)}"
+        self._lease_counter += 1
+        lease_id = f"lease-{task_id}-{int(time.time() * 1000)}-{self._lease_counter}"
 
         conn = self.db.connect()
         try:
@@ -226,7 +228,7 @@ class TaskLeaseManager:
         try:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                """SELECT task_id, owner_id, expires_at, status
+                """SELECT task_id, owner_id, acquired_at, expires_at, status
                    FROM task_leases WHERE lease_id=?""",
                 (lease_id,),
             ).fetchone()
@@ -280,7 +282,7 @@ class TaskLeaseManager:
             lease_id=lease_id,
             task_id=row["task_id"],
             owner_id=row["owner_id"],
-            acquired_at=row.get("acquired_at", now),
+            acquired_at=row["acquired_at"],
             expires_at=expires,
             renewed_at=now,
             status=LeaseStatus.ACTIVE,

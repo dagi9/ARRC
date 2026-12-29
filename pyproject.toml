@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arrc"
+version = "2.2.0"
+description = "Autonomous Resource & Reasoning Coordinator — a deterministic, dependency-aware multi-agent execution framework"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [
+    {name = "ARRC Maintainers"},
+]
+keywords = [
+    "multi-agent",
+    "orchestration",
+    "task-decomposition",
+    "mcp",
+    "swarm",
+]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: POSIX :: Linux",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+]
+dependencies = ["PyYAML>=6.0,<7.0"]
+
+[project.optional-dependencies]
+desktop = ["PySide6 >= 6.0, < 7.0"]
+dev = ["pytest >= 8.0"]
+
+[tool.setuptools.packages.find]
+include = ["arrc*"]
+
+[tool.setuptools.package-data]
+arrc = ["config/*.yaml", "persistence/schema.sql"]

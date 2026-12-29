@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 4: Model Intelligence & Routing — Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation Date:** 2026-12-25  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 8 GB RAM  
 **Python:** 3.14.4 | **Redis:** 8.0.5 (port 6379)  
@@ -392,7 +392,7 @@ Edit `config/models.yaml`:
 ### Running Tests
 
 ```bash
-cd /home/dagmawi/Documents/projects/swarm_gateway
+cd /path/to/ARRC
 python3 tests/test_m4.py
 ```
 

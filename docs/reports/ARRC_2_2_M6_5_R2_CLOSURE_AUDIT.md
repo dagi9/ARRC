@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R2 Closure Audit Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Type:** Independent read-only forensic verification after R1 remediation  
 **Audit Date:** 2026-12-26  
 **Audit Mode:** READ-ONLY (no source code modifications, no production database modifications)  
@@ -39,7 +39,7 @@ Additionally, R1's claim of a "single authoritative ResourceGovernor instance" i
 | Redis | 8.0.5, port 6379 (running) |
 | LiteLLM | Port 4000 configured, NOT running |
 | NVIDIA API Key | Not configured |
-| Production DB | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db`, user_version=8 |
+| Production DB | `/path/to/ARRC/arrc.db`, user_version=8 |
 | Audit method | Source code inspection + temporary database tests + independent behavioral tests + existing test suite execution |
 | No production data modified | All tests used temporary isolated databases |
 
@@ -394,7 +394,7 @@ All 14 safely executable regression suites pass with zero failures.
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 8 (unchanged) |
 | journal_mode | WAL |
 | integrity_check | ok |

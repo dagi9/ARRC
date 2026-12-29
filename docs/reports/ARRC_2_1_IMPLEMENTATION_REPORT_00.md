@@ -1,6 +1,6 @@
 # ARRC 2.1 — Implementation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation Date:** 2026-12-23  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 4 GB RAM, eMMC  
 **Status:** Commands 1-3 complete, Commands 4-5 partial, Commands 6-9 planned  
@@ -233,7 +233,7 @@ Schema version 1→2: Added `artifacts`, `execution_traces` tables; added `accep
 ### Prerequisites
 1. Redis server: `redis-server --daemonize yes --port 6379`
 2. NVIDIA API key in `.env`: `NVIDIA_API_KEY=your-key-here`
-3. LiteLLM proxy: `/home/dagmawi/.local/bin/litellm --port 4000 --model_list config/models.yaml`
+3. LiteLLM proxy: `/path/to/.local/bin/litellm --port 4000 --model_list config/models.yaml`
 
 ### Startup
 ```bash

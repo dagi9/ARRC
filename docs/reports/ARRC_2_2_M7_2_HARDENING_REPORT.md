@@ -1,6 +1,6 @@
 # ARRC 2.2 — M7.2: Public Repository Hardening & Developer Readiness
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **GitHub:** `https://github.com/dagi9/ARRC`  
 **Branch:** `main`  
 **License:** Apache License 2.0  
@@ -16,7 +16,7 @@ M7.2 hardens the publicly published ARRC repository for external developers. All
 
 Key improvements:
 - **Security:** Remote URL cleaned of any embedded PAT; no credentials in Git config or reports; `.gitignore` covers all secret files
-- **Machine independence:** All hardcoded `/home/dagmawi/...` paths replaced with dynamic resolution relative to `__file__` or `$BASE_DIR`, with `ARRC_WORKSPACE_ROOT` env override
+- **Machine independence:** All hardcoded `/path/to/...` paths replaced with dynamic resolution relative to `__file__` or `$BASE_DIR`, with `ARRC_WORKSPACE_ROOT` env override
 - **Configuration:** Documented precedence policy (defaults < YAML < env vars < user secrets); `ARRC_WORKSPACE_ROOT` added as supported env var
 - **Documentation:** README updated with venv setup, config precedence, no `pip install arrc` claim, user secrets guidance
 - **GitHub governance:** Dependabot, CodeQL, least-privilege workflow permissions added
@@ -85,7 +85,7 @@ The PAT that was briefly embedded in the remote URL during M7.1 has been removed
 
 ## 4. Machine-Specific Path Remediation
 
-All hardcoded `/home/dagmawi/Documents/projects/swarm_gateway` paths in source code replaced:
+All hardcoded `/path/to/ARRC` paths in source code replaced:
 
 ### Pattern used
 ```python
@@ -99,19 +99,19 @@ This resolves the project root relative to the source file (`__file__`), with `A
 ### Files fixed
 | File | Line(s) | Before | After |
 |------|---------|--------|-------|
-| `arrc/core/artifact_manager.py` | 88 | `workspace_root="/home/dagmawi/..."` | `workspace_root=_DEFAULT_WORKSPACE_ROOT` |
-| `arrc/bash_exec/executor.py` | 98 | `workspace="/home/dagmawi/..."` | `workspace=_DEFAULT_WORKSPACE_ROOT` |
-| `arrc/core/assignment.py` | 415, 425 | `permission_boundary={"workspace": "/home/dagmawi/..."}` | `permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT}` |
+| `arrc/core/artifact_manager.py` | 88 | `workspace_root="/path/to/..."` | `workspace_root=_DEFAULT_WORKSPACE_ROOT` |
+| `arrc/bash_exec/executor.py` | 98 | `workspace="/path/to/..."` | `workspace=_DEFAULT_WORKSPACE_ROOT` |
+| `arrc/core/assignment.py` | 415, 425 | `permission_boundary={"workspace": "/path/to/..."}` | `permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT}` |
 | `arrc/core/orchestrator.py` | 257, 538, 1426 | Hardcoded workspace strings | `_DEFAULT_WORKSPACE_ROOT` |
-| `arrc/mcp/modular_server.py` | 880 | `os.path.realpath("/home/dagmawi/...")` | `_DEFAULT_WORKSPACE_ROOT` |
-| `arrc/mcp/stdio_server.py` | 78 | `workspace="/home/dagmawi/..."` | `workspace=_DEFAULT_WORKSPACE_ROOT` |
-| `scripts/start_arrc.sh` | 140 | `sys.path.insert(0, "/home/dagmawi/...")` | `sys.path.insert(0, os.environ.get("ARRC_WORKSPACE_ROOT", ""))` with `ARRC_WORKSPACE_ROOT="$BASE_DIR"` |
-| `config/env.example` | 9 | `ARRC_SQLITE_PATH=/home/dagmawi/.../arrc.db` | `ARRC_SQLITE_PATH=arrc.db` |
-| `tests/test_bash_exec.py` | 51 | `cwd="/home/dagmawi/..."` | `cwd=str(Path(__file__).resolve().parent.parent)` |
-| `tests/test_stdio_mcp.py` | 36, 89 | `cwd="/home/dagmawi/..."` | `cwd=str(Path(__file__).resolve().parent.parent)` |
+| `arrc/mcp/modular_server.py` | 880 | `os.path.realpath("/path/to/...")` | `_DEFAULT_WORKSPACE_ROOT` |
+| `arrc/mcp/stdio_server.py` | 78 | `workspace="/path/to/..."` | `workspace=_DEFAULT_WORKSPACE_ROOT` |
+| `scripts/start_arrc.sh` | 140 | `sys.path.insert(0, "/path/to/...")` | `sys.path.insert(0, os.environ.get("ARRC_WORKSPACE_ROOT", ""))` with `ARRC_WORKSPACE_ROOT="$BASE_DIR"` |
+| `config/env.example` | 9 | `ARRC_SQLITE_PATH=/path/to/.../arrc.db` | `ARRC_SQLITE_PATH=arrc.db` |
+| `tests/test_bash_exec.py` | 51 | `cwd="/path/to/..."` | `cwd=str(Path(__file__).resolve().parent.parent)` |
+| `tests/test_stdio_mcp.py` | 36, 89 | `cwd="/path/to/..."` | `cwd=str(Path(__file__).resolve().parent.parent)` |
 
 ### Verification
-- No hardcoded `/home/dagmawi/` paths remain in any `.py`, `.sh`, `.yaml`, or `.yml` source file
+- No hardcoded `/path/to/` paths remain in any `.py`, `.sh`, `.yaml`, or `.yml` source file
 - Remaining occurrences only in `docs/reports/` (historical documents, not code)
 
 ---
@@ -302,7 +302,7 @@ All results are **verified** (executed locally), not assumed:
 | Verification | Method | Result |
 |-------------|--------|--------|
 | Remote URL clean | `git remote -v` | No PAT embedded ✓ |
-| No hardcoded paths | `grep /home/dagmawi *.py *.sh *.yaml` | Zero matches in source ✓ |
+| No hardcoded paths | `grep /path/to/user *.py *.sh *.yaml` | Zero matches in source ✓ |
 | Python syntax | `compileall -q arrc/ tests/` | Exit 0 ✓ |
 | Bash syntax | `bash -n scripts/start_arrc.sh` | Exit 0 ✓ |
 | YAML validity | `yaml.safe_load()` on all 5 files | All valid ✓ |

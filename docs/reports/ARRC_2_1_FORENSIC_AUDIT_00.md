@@ -1,11 +1,11 @@
 # ARRC 2.1 — Forensic Audit and Operational Validation Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Type:** Read-only forensic audit (no code modifications)  
 **Audit Date:** 2026-12-24  
 **Environment:** Linux Mint 27, Intel Celeron N4120, 4 GB RAM, eMMC  
 **Python:** 3.14.4 | **Redis:** 8.0.5 (running on port 6379)  
-**LiteLLM:** `/home/dagmawi/.local/bin/litellm` (installed, not running)  
+**LiteLLM:** `/path/to/.local/bin/litellm` (installed, not running)  
 **Git:** Not a git repository  
 **Final Verdict:** STRUCTURALLY VALIDATED
 
@@ -35,11 +35,11 @@ Because unit tests pass using mocks but real-world integration (LiteLLM proxy, N
 
 | Property | Value |
 |----------|-------|
-| Repository path | `/home/dagmawi/Documents/projects/swarm_gateway` |
+| Repository path | `/path/to/ARRC` |
 | Git repository | **No** (no `.git` directory; `git status` returns "not a git repository") |
 | Python version | 3.14.4 |
 | Redis | Server v8.0.5 running on port 6379; `redis-cli ping` returns PONG |
-| LiteLLM | Binary at `/home/dagmawi/.local/bin/litellm`; not running |
+| LiteLLM | Binary at `/path/to/.local/bin/litellm`; not running |
 | sqlite3 CLI | Not installed (only Python `sqlite3` stdlib module) |
 | bash, git, curl, wget | All available |
 | Test framework | None (no pytest); tests run directly via `python3 tests/test_*.py` using `asyncio.run(main())` |

@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5 Implementation Report: Operational Integrity & Security Hardening
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.5 — Operational Integrity & Security Hardening  
 **Report Date:** 2026-12-26  
 **Environment:** Linux Mint 27, Intel Celeron N4120 @ 1.10 GHz, 3.76 GB RAM, Python 3.14.4, Redis 8.0.5 (port 6379)

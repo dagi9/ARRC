@@ -1,6 +1,6 @@
 # ARRC 2.2 — M1–M6 Verified Architecture Map
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit Date:** 2026-12-26  
 **Status:** Verified against actual source code  
 **Verification Method:** Source inspection + test execution + database migration testing

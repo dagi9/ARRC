@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R2.1.2: Invalid Accounting Policy Safety Remediation
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6-R2.1.2  
 **Date:** 2026-12-27  
 **Mode:** Targeted implementation (read-only audit predecessor)  
@@ -160,7 +160,7 @@ All in `tests/test_m66_r2.py`. Each uses an isolated temporary SQLite database (
 
 ## 5. Full Regression Results
 
-Command: `cd /home/dagmawi/Documents/projects/swarm_gateway && python3 tests/test_m66_r2.py`
+Command: `cd /path/to/ARRC && python3 tests/test_m66_r2.py`
 
 Each test opens its own isolated temporary SQLite database; no production database, Redis, or provider is touched.
 

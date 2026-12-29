@@ -1,6 +1,6 @@
 # ARRC 2.2 — Final Completion Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **GitHub repository:** https://github.com/dagi9/ARRC  
 **License:** Apache License 2.0  
 **Visibility:** Public  
@@ -57,7 +57,7 @@ Made M6.7 execution resilient under realistic operating conditions.
 Prepared and published ARRC 2.2 as open-source software.
 
 **Security (critical blocker resolved):**
-- Moved live API credential files (`api` — NVIDIA key, `api 2` — LiteLLM master key) out of the project to `/home/dagmawi/.config/arrc/`
+- Moved live API credential files (`api` — NVIDIA key, `api 2` — LiteLLM master key) out of the project to `/path/to/.config/arrc/`
 - `.gitignore` excludes `.env`, `api*`, `*.db`, caches, logs, OS/IDE files
 - Zero secrets in the Git repository
 
@@ -107,7 +107,7 @@ Prepared and published ARRC 2.2 as open-source software.
 | Item | Priority | Description |
 |------|----------|-------------|
 | Remove PAT from remote URL | HIGH | `git remote set-url origin https://github.com/dagi9/ARRC.git` to avoid token exposure in git config |
-| Parameterize `start_arrc.sh` | HIGH | Hardcodes `/home/dagmawi/...` path |
+| Parameterize `start_arrc.sh` | HIGH | Hardcodes `/path/to/...` path |
 | GitHub Dependabot / CodeQL | MEDIUM | Automated dependency updates and static analysis |
 | Release tags | LOW | Semantic version tags for releases |
 | Python packaging (`pyproject.toml`) | LOW | For `pip install` distribution |

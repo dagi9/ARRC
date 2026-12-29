@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6 Final Closure Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6 — Live NVIDIA NIM and LiteLLM Integration  
 **Audit Type:** STRICT READ-ONLY INDEPENDENT FORENSIC AUDIT  
 **Audit Date:** 2026-12-27  
@@ -55,13 +55,13 @@ All verification was performed through read-only source inspection, configuratio
 | Operating system | Linux Mint 27 | `uname` / system inspection |
 | Python version | 3.14.4 | `python3 --version` |
 | LiteLLM version | 1.115.0 | `litellm --version` |
-| LiteLLM executable | `/home/dagmawi/.local/bin/litellm` (uv-managed) | `which litellm` |
+| LiteLLM executable | `/path/to/.local/bin/litellm` (uv-managed) | `which litellm` |
 | Redis | 8.0.5, port 6379 | `redis-cli ping` |
 | Production DB | `arrc.db`, user_version=13, integrity_check=ok | Read-only SQLite query |
 | Local gateway | `http://127.0.0.1:4000` | `config/litellm_models.yaml`, `scripts/start_arrc.sh:112-113` |
 | Provider | NVIDIA NIM (`https://integrate.api.nvidia.com/v1`) | `config/models.yaml:7` |
-| secrets.env | `/home/dagmawi/.config/arrc/secrets.env`, mode 600 | `stat` |
-| secrets directory | `/home/dagmawi/.config/arrc/`, mode 700 | `stat` |
+| secrets.env | `/path/to/.config/arrc/secrets.env`, mode 600 | `stat` |
+| secrets directory | `/path/to/.config/arrc/`, mode 700 | `stat` |
 | `.env` file | Project root, mode 664 | `ls -la` |
 | `api` file | Project root, 71 bytes | `ls -la` |
 
@@ -149,8 +149,8 @@ Response returns: LiteLLM → GatewayClient → AgentRuntime
 
 ### 5.2 Credential Handling (VERIFIED)
 
-- `secrets.env` at `/home/dagmawi/.config/arrc/secrets.env` with mode 600 (verified via `stat`)
-- Config directory at `/home/dagmawi/.config/arrc/` with mode 700 (verified via `stat`)
+- `secrets.env` at `/path/to/.config/arrc/secrets.env` with mode 600 (verified via `stat`)
+- Config directory at `/path/to/.config/arrc/` with mode 700 (verified via `stat`)
 - Credentials referenced via `os.environ/NVIDIA_NIM_API_KEY` in `config/litellm_models.yaml` (line 11) — NOT embedded in YAML
 - `config/models.yaml:6` uses `${NVIDIA_API_KEY}` placeholder for NIM section
 - `config/models.yaml:11` uses `${ARRC_LITELLM_API_KEY}` placeholder for LiteLLM section
@@ -590,7 +590,7 @@ Each run uses isolated temp database, unique workspace, real artifact creation, 
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 13 |
 | integrity_check | ok |
 | Tables | 38 tables including `model_registry`, `routing_decisions`, `provider_request_events`, `token_accounting`, `resource_reservations` |
@@ -600,7 +600,7 @@ Each run uses isolated temp database, unique workspace, real artifact creation, 
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
+| Path | `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
 | Not modified | YES |
 
 ### 14.3 Security (VERIFIED)

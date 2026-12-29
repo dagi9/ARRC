@@ -122,7 +122,7 @@ if command -v litellm >/dev/null 2>&1; then
         log "LiteLLM proxy already running on $LITELLM_HOST:$LITELLM_PORT — not starting a new instance"
     else
         log "Starting LiteLLM proxy on $LITELLM_HOST:$LITELLM_PORT..."
-        litellm --config "$BASE_DIR/config/litellm_models.yaml" --host "$LITELLM_HOST" --port "$LITELLM_PORT" >/tmp/arrc_litellm.log 2>&1 &
+        litellm --config "$BASE_DIR/arrc/config/litellm_models.yaml" --host "$LITELLM_HOST" --port "$LITELLM_PORT" >/tmp/arrc_litellm.log 2>&1 &
         LITELLM_PID=$!
         echo "$LITELLM_PID" > "$PID_FILE_DIR/litellm.pid"
         # Detect immediate process failure

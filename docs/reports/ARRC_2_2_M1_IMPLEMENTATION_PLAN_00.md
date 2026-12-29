@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 1: Operational Tool Execution — Implementation Plan
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Plan path:** `docs/reports/ARRC_2_2_M1_IMPLEMENTATION_PLAN.md`  
 **Constraint:** Read-only analysis during this phase. No source code modifications.  
 **Status:** Implementation-ready plan
@@ -464,7 +464,7 @@ Task → COMPLETED
 - `ArtifactManager` has SHA-256 integrity hashing, workspace containment
 - All 13 test files pass (100 tests total)
 - Redis is running on port 6379
-- LiteLLM binary exists at `/home/dagmawi/.local/bin/litellm` but is not running
+- LiteLLM binary exists at `/path/to/.local/bin/litellm` but is not running
 
 ### Assumptions (to be validated during implementation)
 - LiteLLM proxy can be started on port 4000 and responds to `/v1/chat/completions`

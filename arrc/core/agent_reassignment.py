@@ -211,8 +211,8 @@ class AgentReassigner:
         try:
             assignment = await self.assigner.assign(
                 task_id=task_id,
-                capabilities=required_capabilities or [],
-                preferred_role=required_role,
+                required_capabilities=required_capabilities or [],
+                preferred_role=required_role.value,
                 preferred_model=preferred_model,
             )
         except NoSuitableAgentError as exc:
@@ -294,7 +294,7 @@ class AgentReassigner:
         record.result = ReassignmentResult.REASSIGNED
         record.reason = (
             f"Reassigned from {old_agent_id} to {new_agent_id} "
-            f"({assignment.role.value}, model={assignment.model}): {assignment.reason}"
+            f"({assignment.role}, model={assignment.model}): {assignment.reason}"
         )
         self._persist_record(record)
 
@@ -305,7 +305,7 @@ class AgentReassigner:
                 "task_id": task_id,
                 "old_agent_id": old_agent_id,
                 "new_agent_id": new_agent_id,
-                "role": assignment.role.value,
+                "role": assignment.role,
                 "model": assignment.model,
                 "reason": assignment.reason,
             },
@@ -394,12 +394,15 @@ class AgentReassigner:
 
     def _validate_tools(
         self,
-        role: AgentRole,
-        tool_names: list[str],
+        role: str,
+        tool_names: list[str] | list[dict[str, Any]],
     ) -> bool:
         """Check that the role is authorized for all required tools."""
         for tool in tool_names:
-            if not self._permission_service.is_tool_allowed(role.value, tool):
+            name = tool.get("name") if isinstance(tool, dict) else tool
+            if not name or not self._permission_service.is_tool_allowed(
+                role, name
+            ):
                 return False
         return True
 

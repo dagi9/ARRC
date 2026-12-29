@@ -1,6 +1,6 @@
 # ARRC 2.2 — Milestone 3.1 Final Closure Report
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Implementation Date:** 2026-12-25  
 **Environment:** Linux Mint 27, Intel Celeron N4120 @ 1.10 GHz, 3.6 GB RAM  
 **Python:** 3.14.4 | **Redis:** 8.0.5 (port 6379) | **LiteLLM:** port 4000  

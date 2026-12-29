@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.8: Swarm Reliability & Operational Resilience
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.8 — Swarm Reliability & Operational Resilience  
 **Date:** 2026-12-27  
 **Status:** Complete  
@@ -275,7 +275,7 @@ No API keys, credentials, or secrets logged.
 
 ## 17. Exact Test Commands and Results
 
-**Command:** `cd /home/dagmawi/Documents/projects/swarm_gateway && python3 tests/test_m68.py`
+**Command:** `cd /path/to/ARRC && python3 tests/test_m68.py`
 
 **M6.8: All 35 tests pass (0 failures):**
 

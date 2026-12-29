@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.6-R2.1.2 Final Acceptance Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.6-R2.1.2  
 **Mode:** STRICT READ-ONLY INDEPENDENT FORENSIC AUDIT  
 **Date:** 2026-12-27  
@@ -225,7 +225,7 @@ All lifecycle transitions respect the terminal-state guards (`RECONCILED`, `RELE
 
 ## 6. Test Verification — VERIFIED
 
-**Command:** `cd /home/dagmawi/Documents/projects/swarm_gateway && python3 tests/test_m66_r2.py`  
+**Command:** `cd /path/to/ARRC && python3 tests/test_m66_r2.py`  
 **Result:** All 48 tests pass, 0 failures. Each test uses an isolated temporary SQLite database (no production DB touched).
 
 ### New safety tests added

@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.5-R2.1 Independent Durability and Migration Closure Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Audit:** M6.5-R2.1 — Independent Durability and Migration Closure Audit  
 **Audit Mode:** STRICT READ-ONLY  
 **Audit Date:** 2026-12-26  
@@ -30,9 +30,9 @@ No source code, production database, configuration, credentials, or existing tes
 | Item | Value |
 |------|-------|
 | Platform | Linux Mint 27, Python 3.14.4 |
-| Project root | `/home/dagmawi/Documents/projects/swarm_gateway` |
+| Project root | `/path/to/ARRC` |
 | Production DB | `arrc.db` (read-only, untouched) |
-| Backup directory | `/home/dagmawi/ARRC_backups/` |
+| Backup directory | `/path/to/ARRC_backups/` |
 | Redis | Running on port 6379 |
 | LiteLLM | Not running (port 4000) |
 | NVIDIA API key | Not configured |
@@ -51,7 +51,7 @@ A verified backup exists under `~/ARRC_backups/`:
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
+| Path | `/path/to/ARRC_backups/arrc_pre_audit_20261226_151256.db` |
 | user_version | 12 |
 | integrity_check | ok |
 | journal_mode | wal |
@@ -64,7 +64,7 @@ Backup integrity verified read-only via `PRAGMA integrity_check` and `PRAGMA use
 
 | Attribute | Value |
 |-----------|-------|
-| Path | `/home/dagmawi/Documents/projects/swarm_gateway/arrc.db` |
+| Path | `/path/to/ARRC/arrc.db` |
 | user_version | 12 |
 | integrity_check | ok |
 | journal_mode | wal |

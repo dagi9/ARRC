@@ -827,9 +827,9 @@ class ModularMCP:
         for module_id in self._modules:
             status = self._module_status.get(module_id)
             if status == ModuleStatus.ACTIVE:
-                result[module_id] = ModuleHealth.HEALTHY
+                result[module_id] = "healthy"
             else:
-                result[module_id] = ModuleHealth.UNHEALTHY
+                result[module_id] = "unhealthy"
         return result
 
     # ------------------------------------------------------------------
@@ -920,6 +920,16 @@ class ModularMCP:
                 try:
                     if asyncio.iscoroutinefunction(executor):
                         result = await executor(params_with_root)
+                    elif hasattr(executor, "execute"):
+                        # BashExecutor-style: execute(**params), then convert result
+                        execute_params = {
+                            k: v
+                            for k, v in params_with_root.items()
+                            if k
+                            in ("command", "args", "cwd", "env", "timeout", "async_mode")
+                        }
+                        result = await executor.execute(**execute_params)
+                        result = _bash_result_to_dict(result)
                     else:
                         result = executor(params_with_root)
                 except Exception as exc:  # pragma: no cover - defensive

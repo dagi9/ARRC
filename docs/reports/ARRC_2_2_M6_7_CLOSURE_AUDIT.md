@@ -1,6 +1,6 @@
 # ARRC 2.2 — M6.7: Closure Audit
 
-**Project:** `/home/dagmawi/Documents/projects/swarm_gateway`  
+**Project:** `/path/to/ARRC`  
 **Milestone:** M6.7 — Agent Execution Intelligence  
 **Audit Type:** Closure / Acceptance Inspection  
 **Date:** 2026-12-27  

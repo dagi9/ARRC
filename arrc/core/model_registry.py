@@ -232,6 +232,10 @@ class ModelRegistry:
         """Get a model entry by alias."""
         return self._by_alias.get(alias)
 
+    def get_model(self, model_alias: str) -> ModelEntry | None:
+        """Get a model entry by alias (alias for get_by_alias)."""
+        return self.get_by_alias(model_alias)
+
     def get_by_deployment(self, deployment_id: str) -> ModelEntry | None:
         """Get a model entry by deployment ID."""
         return self._by_deployment.get(deployment_id)
