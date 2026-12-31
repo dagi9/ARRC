@@ -28,6 +28,7 @@ from arrc.desktop.views.engineering_team_view import EngineeringTeamView
 from arrc.desktop.views.execution_history_view import ExecutionHistoryView
 from arrc.desktop.views.overview_view import OverviewView
 from arrc.desktop.views.projects_view import ProjectsView
+from arrc.desktop.views.setup_wizard import SetupWizard
 from arrc.desktop.views.system_settings_view import SystemSettingsView
 from arrc.desktop.views.workflows_view import WorkflowsView
 from arrc.desktop.widgets.sidebar import Sidebar
@@ -186,6 +187,7 @@ class MainWindow(QMainWindow):
         if view_id == "system_settings":
             self.signals.config_loaded.connect(view._on_config_loaded)
             self.signals.config_error.connect(view._on_config_error)
+            view.run_setup_wizard_requested.connect(self._on_run_setup_wizard)
 
         if view_id == "authorization_center":
             self.signals.authorization_requests_loaded.connect(
@@ -293,6 +295,16 @@ class MainWindow(QMainWindow):
         """Switch to System & Settings view."""
         self._switch_view("system_settings")
 
+    def _on_run_setup_wizard(self) -> None:
+        """Open the setup wizard on demand."""
+        wizard = SetupWizard(
+            backend_client=self.backend_client,
+            signals=self.signals,
+            runtime_supervisor=self.runtime_supervisor,
+            parent=self,
+        )
+        wizard.show()
+
     def _on_backend_shutdown(self) -> None:
         """Handle backend shutdown."""
         self.topbar.set_connection_status("disconnected", "Backend stopped")
@@ -312,7 +324,7 @@ def create_application() -> QApplication:
     if app is None:
         app = QApplication([])
     app.setApplicationName("ARRC Desktop Command Center")
-    app.setApplicationVersion("2.3.4")
+    app.setApplicationVersion("2.3.5")
     app.setOrganizationName("ARRC")
     app.setStyleSheet(Theme.application_stylesheet())
     return app

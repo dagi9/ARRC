@@ -53,13 +53,13 @@ class TopBar(QWidget):
         self._refresh_btn = QPushButton("Refresh")
         self._refresh_btn.setObjectName("topbar_action")
         self._refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._refresh_btn.clicked.connect(self.refresh_requested.emit)
+        self._refresh_btn.clicked.connect(lambda _checked=False: self.refresh_requested.emit())
         layout.addWidget(self._refresh_btn)
 
         self._settings_btn = QPushButton("Settings")
         self._settings_btn.setObjectName("topbar_action")
         self._settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._settings_btn.clicked.connect(self.settings_requested.emit)
+        self._settings_btn.clicked.connect(lambda _checked=False: self.settings_requested.emit())
         layout.addWidget(self._settings_btn)
 
     def set_title(self, title: str) -> None:

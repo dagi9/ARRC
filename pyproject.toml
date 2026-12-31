@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arrc"
-version = "2.3.4"
+version = "2.3.5"
 description = "Autonomous Resource & Reasoning Coordinator — a deterministic, dependency-aware multi-agent execution framework"
 readme = "README.md"
 requires-python = ">=3.10"

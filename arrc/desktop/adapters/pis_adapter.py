@@ -27,7 +27,7 @@ class PISAdapter:
         try:
             # Query project data from database
             row = self._db.fetchone(
-                "SELECT * FROM projects WHERE project_id = ?",
+                "SELECT * FROM pis_projects WHERE project_id = ?",
                 (project_id,),
             )
             if row:
@@ -45,10 +45,23 @@ class PISAdapter:
             }
 
     def list_projects(self) -> list[dict]:
-        """List all projects."""
+        """List all projects from PIS."""
         try:
-            rows = self._db.fetchall("SELECT * FROM projects")
-            return [dict(r) for r in rows]
+            rows = self._db.fetchall("SELECT * FROM pis_projects")
+            projects = []
+            for row in rows:
+                data = dict(row)
+                projects.append(
+                    {
+                        "project_id": data.get("project_id", ""),
+                        "name": data.get("project_name", "unknown"),
+                        "path": data.get("repository_root", ""),
+                        "language": "unknown",
+                        "status": "indexed" if data.get("file_count") else "registered",
+                        "last_indexed": data.get("updated_at", ""),
+                    }
+                )
+            return projects
         except Exception:
             return []
 

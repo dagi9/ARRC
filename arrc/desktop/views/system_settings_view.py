@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import QTimer, Slot, Qt
+from PySide6.QtCore import QTimer, Signal, Slot, Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from arrc.desktop.core.backend_client import BackendClient
@@ -40,6 +40,8 @@ from arrc.desktop.widgets.components.status_badge import StatusBadge
 
 class SystemSettingsView(QWidget):
     """System & Settings view with runtime management."""
+
+    run_setup_wizard_requested = Signal()
 
     def __init__(
         self,
@@ -76,6 +78,13 @@ class SystemSettingsView(QWidget):
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
         header.addStretch()
+        self._setup_wizard_btn = QPushButton("Run Setup Wizard")
+        self._setup_wizard_btn.setObjectName("secondary_btn")
+        self._setup_wizard_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._setup_wizard_btn.clicked.connect(
+            lambda _checked=False: self.run_setup_wizard_requested.emit()
+        )
+        header.addWidget(self._setup_wizard_btn)
         layout.addLayout(header)
         layout.addWidget(subtitle)
 
