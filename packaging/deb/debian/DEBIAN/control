@@ -1,5 +1,5 @@
 Package: arrc
-Version: 2.3.0-1
+Version: 2.3.3-1
 Architecture: all
 Maintainer: ARRC Maintainers <maintainers@arrc.dev>
 Installed-Size: 51200
@@ -8,24 +8,5 @@ Recommends: python3-pyside6 (>= 6.0), curl
 Suggests: git, python3-venv, python3-dev
 Homepage: https://github.com/dagi9/ARRC
 Description: ARRC — Autonomous Resource & Reasoning Coordinator
- ARRC 2.3.0 is a functional, persistent, dependency-aware multi-agent execution
- system. It receives a user objective, decomposes it into actionable subtasks,
- assigns suitable agents, executes tasks through authorized tools, manages
- dependencies, persists artifacts, independently verifies outputs through QA,
- recovers from failures, and delivers a consolidated result.
- .
- ARRC 2.3.0 includes nine integrated subsystems:
-  - IES: Intent Engineering System
-  - AWE: Adaptive Workflow Engine
-  - PIS: Project Intelligence System
-  - ACTIS: Agent Capability & Tool Interface System
-  - ACS: Agent Configuration System
-  - M-Ma'ed: Collective Engineering System
-  - EWIS: Engineering Workspace & Integration System
-  - CEFS: Continuous Engineering Feedback System
-  - ELRS: Execution Ledger & Replay System
- .
- The Desktop Engineering Command Center provides a graphical interface for
- monitoring and controlling ARRC operations.
- .
- This package installs the ARRC Desktop Command Center and the ARRC MCP server.
+ ARRC 2.3.2 is a functional, persistent, dependency-aware multi-agent execution
+ system with a redesigned Desktop Engineering Command Center.

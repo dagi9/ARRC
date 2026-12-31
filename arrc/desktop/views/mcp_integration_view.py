@@ -1,16 +1,18 @@
-"""MCP Integration view for ARRC Desktop M7.8.
+"""MCP Integration view - MCP server configuration and status.
 
-Provides a functional MCP integration interface that:
-- Displays MCP server configuration from Kilo's agent-manager.json
-- Runs real MCP protocol verification (initialization handshake, tool discovery)
-- Shows connection status (NOT_CONFIGURED, CONFIGURED, VALIDATING, READY,
-  CLIENT_NOT_CONNECTED, CONNECTED, DEGRADED, ERROR)
-- Allows configure, verify, repair, and remove operations
-- Runs all blocking operations on background threads
+Displays real MCP server information from Kilo's agent-manager
+configuration and performs real MCP protocol verification
+(initialization handshake, tool discovery) through a temporary
+diagnostic subprocess.
 
-This view is read-only with respect to ARRC production configuration -
+Read-only with respect to ARRC production configuration -
 it only writes MCP client configuration (Kilo's agent-manager.json),
 never modifying ARRC production configuration.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Minimal card usage
+- Real backend data integration
 """
 
 from __future__ import annotations
@@ -20,21 +22,10 @@ import shutil
 from typing import Any, Optional
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
-from PySide6.QtWidgets import (
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QMessageBox,
-    QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 
 from arrc.desktop.core.backend_adapter import extract_error_message
+from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
 from arrc.desktop.runtime.mcp_integration_manager import McpIntegrationManager
 from arrc.desktop.runtime.mcp_verification import (
@@ -48,10 +39,11 @@ from arrc.desktop.runtime.setup_config import (
     PROJECT_ROOT,
     read_kilo_config,
 )
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
+from arrc.desktop.widgets.components.data_table import DataTable
+from arrc.desktop.widgets.components.status_badge import StatusBadge
 from arrc.desktop.widgets.empty_state import EmptyState
-from arrc.desktop.widgets.metric_card import MetricCard
 
 
 class McpVerificationWorker(QObject):
@@ -117,8 +109,8 @@ class McpIntegrationView(QWidget):
 
     def __init__(
         self,
-        backend_client=None,
-        signals: Optional[Any] = None,
+        backend_client: Optional[BackendClient] = None,
+        signals: Optional[BackendSignals] = None,
         runtime_supervisor: Optional[RuntimeSupervisor] = None,
         parent=None,
     ) -> None:
@@ -129,7 +121,9 @@ class McpIntegrationView(QWidget):
         self._mcp_info = McpInfo(name="arrc")
         self._worker: Optional[McpVerificationWorker] = None
         self._worker_thread: Optional[QThread] = None
+        self._mcp_configured = False
         self._setup_ui()
+        self._connect_signals()
         self._refresh()
 
     # ------------------------------------------------------------------
@@ -138,13 +132,15 @@ class McpIntegrationView(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("MCP Integration")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL2}; font-weight: {FONT_WEIGHT_BOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         header.addWidget(title)
         header.addStretch()
         layout.addLayout(header)
@@ -156,34 +152,41 @@ class McpIntegrationView(QWidget):
             "orchestration capabilities. Configure and verify the MCP "
             "server connection below."
         )
-        desc.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};")
+        desc.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         desc.setWordWrap(True)
         layout.addWidget(desc)
-        layout.addSpacing(16)
 
-        # Status cards
-        metrics_layout = QHBoxLayout()
-        metrics_layout.setSpacing(int(SPACE_MD.replace("px", "")))
+        # Compact metric strip
+        metrics_row = QHBoxLayout()
+        self._mcp_status_metric = self._metric_item("MCP Status", "Not configured", ACCENT_ERROR)
+        self._kilo_status_metric = self._metric_item("Kilo CLI", "Unknown", ACCENT_INFO)
+        self._mcp_endpoint_metric = self._metric_item("MCP Endpoint", "Not configured", FG_TEXT_MUTED)
+        metrics_row.addWidget(self._mcp_status_metric)
+        metrics_row.addWidget(self._kilo_status_metric)
+        metrics_row.addWidget(self._mcp_endpoint_metric)
+        metrics_row.addStretch()
+        layout.addLayout(metrics_row)
 
-        self._mcp_status_metric = MetricCard("MCP Status", "Not configured", "")
-        self._kilo_status_metric = MetricCard("Kilo CLI", "Unknown", "")
-        self._mcp_endpoint_metric = MetricCard("MCP Endpoint", "Not configured", "")
-
-        metrics_layout.addWidget(self._mcp_status_metric)
-        metrics_layout.addWidget(self._kilo_status_metric)
-        metrics_layout.addWidget(self._mcp_endpoint_metric)
-        layout.addLayout(metrics_layout)
-
-        # Configuration card
-        config_card = QFrame()
-        config_card.setObjectName("metric_card")
-        config_card.setStyleSheet(Theme.table_stylesheet())
-        config_layout = QVBoxLayout(config_card)
+        # Configuration section (single card)
+        config_section = QFrame()
+        config_section.setObjectName("config_section")
+        config_section.setStyleSheet(
+            f"""
+            QFrame#config_section {{
+                background-color: {BG_CARD};
+                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
+                border-radius: {BORDER_RADIUS_MD};
+            }}
+            """
+        )
+        config_layout = QVBoxLayout(config_section)
         config_layout.setContentsMargins(16, 14, 16, 14)
-        config_layout.setSpacing(12)
+        config_layout.setSpacing(SPACE_MD_PX)
 
         config_title = QLabel("MCP Server Configuration")
-        config_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        config_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         config_layout.addWidget(config_title)
 
         config_note = QLabel(
@@ -195,102 +198,107 @@ class McpIntegrationView(QWidget):
         config_note.setWordWrap(True)
         config_layout.addWidget(config_note)
 
-        # Config form
+        # Config form (compact)
         config_form = QGridLayout()
-        config_form.setSpacing(int(SPACE_MD.replace("px", "")))
+        config_form.setSpacing(SPACE_MD_PX)
 
         config_form.addWidget(QLabel("Server Name:"), 0, 0)
         self._mcp_name_input = QLineEdit("arrc")
         self._mcp_name_input.setStyleSheet(
-            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD};"
+            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_SM_PX};"
         )
         config_form.addWidget(self._mcp_name_input, 0, 1)
 
         config_form.addWidget(QLabel("Command:"), 1, 0)
         self._mcp_cmd_input = QLineEdit("python3")
         self._mcp_cmd_input.setStyleSheet(
-            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD};"
+            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_SM_PX};"
         )
         config_form.addWidget(self._mcp_cmd_input, 1, 1)
 
         config_form.addWidget(QLabel("Arguments:"), 2, 0)
         self._mcp_args_input = QLineEdit("-m arrc.mcp.modular_server")
         self._mcp_args_input.setStyleSheet(
-            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD};"
+            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_SM_PX};"
         )
         config_form.addWidget(self._mcp_args_input, 2, 1)
 
         config_layout.addLayout(config_form)
 
-        # Buttons
+        # Action buttons (compact row)
         btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-
         self._configure_btn = QPushButton("Configure MCP Server")
-        self._configure_btn.setStyleSheet(
-            f"background-color: {ACCENT_PRIMARY}; color: #FFFFFF; border: none; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD}; font-weight: {FONT_WEIGHT_MEDIUM};"
-        )
         self._configure_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._configure_btn.clicked.connect(self._on_configure)
+        self._configure_btn.setStyleSheet(
+            f"background-color: {ACCENT_PRIMARY}; color: {FG_INVERSE}; border: none; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_MD_PX}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
         btn_layout.addWidget(self._configure_btn)
 
         self._verify_btn = QPushButton("Verify Connection")
-        self._verify_btn.setStyleSheet(
-            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD}; font-weight: {FONT_WEIGHT_MEDIUM};"
-        )
         self._verify_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._verify_btn.clicked.connect(self._on_verify)
+        self._verify_btn.setStyleSheet(
+            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_MD_PX}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
         btn_layout.addWidget(self._verify_btn)
 
         self._repair_btn = QPushButton("Repair Configuration")
-        self._repair_btn.setStyleSheet(
-            f"background-color: {ACCENT_PRIMARY}; color: #FFFFFF; border: none; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD}; font-weight: {FONT_WEIGHT_MEDIUM};"
-        )
         self._repair_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._repair_btn.clicked.connect(self._on_repair)
+        self._repair_btn.setStyleSheet(
+            f"background-color: {ACCENT_PRIMARY}; color: {FG_INVERSE}; border: none; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_MD_PX}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
         btn_layout.addWidget(self._repair_btn)
 
         self._remove_btn = QPushButton("Remove Integration")
-        self._remove_btn.setStyleSheet(
-            f"background-color: {ACCENT_ERROR}; color: #FFFFFF; border: none; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD}; font-weight: {FONT_WEIGHT_MEDIUM};"
-        )
         self._remove_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._remove_btn.clicked.connect(self._on_remove)
+        self._remove_btn.setStyleSheet(
+            f"background-color: {ACCENT_ERROR}; color: {FG_INVERSE}; border: none; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_MD_PX}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
         btn_layout.addWidget(self._remove_btn)
-
+        btn_layout.addStretch()
         config_layout.addLayout(btn_layout)
-        layout.addWidget(config_card)
 
-        # Discovered tools table
-        table_card = QFrame()
-        table_card.setObjectName("metric_card")
-        table_card.setStyleSheet(Theme.table_stylesheet())
-        table_layout = QVBoxLayout(table_card)
-        table_layout.setContentsMargins(16, 14, 16, 14)
-        table_layout.setSpacing(12)
+        layout.addWidget(config_section)
 
-        table_title = QLabel("Discovered MCP Tools")
-        table_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        table_layout.addWidget(table_title)
+        # Discovered tools table (single card)
+        tools_section = QFrame()
+        tools_section.setObjectName("tools_section")
+        tools_section.setStyleSheet(
+            f"""
+            QFrame#tools_section {{
+                background-color: {BG_CARD};
+                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
+                border-radius: {BORDER_RADIUS_MD};
+            }}
+            """
+        )
+        tools_layout = QVBoxLayout(tools_section)
+        tools_layout.setContentsMargins(16, 14, 16, 14)
+        tools_layout.setSpacing(SPACE_MD_PX)
 
-        self._tools_table = QTableWidget()
-        self._mcp_table.setColumnCount(4)
-        self._mcp_table.setHorizontalHeaderLabels(["Tool Name", "Description", "Input Schema", "Status"])
-        self._mcp_table.horizontalHeader().setStretchLastSection(True)
-        self._mcp_table.setStyleSheet(Theme.table_stylesheet())
-        self._mcp_table.setAlternatingRowColors(True)
-        self._mcp_table.verticalHeader().setVisible(False)
-        self._mcp_table.setShowGrid(False)
-        table_layout.addWidget(self._mcp_table)
+        tools_title = QLabel("Discovered MCP Tools")
+        tools_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        tools_layout.addWidget(tools_title)
 
-        self._mcp_table_empty = EmptyState(
+        self._tools_table = DataTable(
+            columns=["Tool Name", "Command", "Arguments", "Status"],
+            row_height=36,
+        )
+        tools_layout.addWidget(self._tools_table)
+
+        self._tools_table_empty = EmptyState(
             "No tools discovered",
             "Run verification to discover available MCP tools.",
         )
-        self._mcp_table_empty.hide()
-        table_layout.addWidget(self._mcp_table_empty)
+        self._tools_table_empty.hide()
+        tools_layout.addWidget(self._tools_table_empty)
 
-        layout.addWidget(table_card)
+        layout.addWidget(tools_section)
 
         # Error label
         self._error_label = QLabel("")
@@ -301,8 +309,30 @@ class McpIntegrationView(QWidget):
         # Stretch
         layout.addStretch()
 
+    def _metric_item(self, label: str, value: str, color: str) -> QWidget:
+        """Create a compact metric item."""
+        widget = QWidget()
+        widget_layout = QVBoxLayout(widget)
+        widget_layout.setContentsMargins(0, 0, 0, 0)
+        widget_layout.setSpacing(SPACE_XS_PX)
+
+        lab = QLabel(label)
+        lab.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_XS}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
+        widget_layout.addWidget(lab)
+
+        val = QLabel(value)
+        val.setStyleSheet(f"color: {color}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};")
+        val.setObjectName("metric_value")
+        widget_layout.addWidget(val)
+
+        widget._value_label = val  # type: ignore[attr-defined]
+        widget._sub_label = lab  # type: ignore[attr-defined]
+        return widget
+
     # ------------------------------------------------------------------
-    # Signal connections
+    # Signals
     # ------------------------------------------------------------------
 
     def _connect_signals(self) -> None:
@@ -322,27 +352,30 @@ class McpIntegrationView(QWidget):
 
     def _populate_config(self) -> None:
         """Populate configuration metrics and form."""
-        import shutil
-
         kilo_installed = bool(shutil.which("kilo") or shutil.which("kilocode"))
         kilo_path = shutil.which("kilo") or shutil.which("kilocode") or ""
 
-        self._kilo_status_metric.set_value("Installed" if kilo_installed else "Not found")
-        self._kilo_status_metric.set_subtext(kilo_path if kilo_installed else "Not on PATH")
+        self._kilo_status_metric._value_label.setText("Installed" if kilo_installed else "Not found")  # type: ignore[attr-defined]
+        self._kilo_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+            f"color: {STATUS_CONNECTED if kilo_installed else STATUS_DISCONNECTED}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+        )
 
         configured = is_mcp_configured("arrc")
         self._mcp_configured = configured
 
         if configured:
-            self._mcp_status_metric.set_value("Configured")
-            self._mcp_status_metric.set_subtext("MCP server registered")
+            self._mcp_status_metric._value_label.setText("Configured")  # type: ignore[attr-defined]
+            self._mcp_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {STATUS_CONNECTED}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+            )
+            self._mcp_status_metric._value_label.setText("Configured")
         else:
-            self._mcp_status_metric.set_value("Not configured")
-            self._mcp_status_metric.set_subtext("Run configuration below")
+            self._mcp_status_metric._value_label.setText("Not configured")  # type: ignore[attr-defined]
+            self._mcp_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {STATUS_DISCONNECTED}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+            )
 
         # Read current config
-        import json
-
         try:
             config = read_kilo_config()
             mcp_servers = config.get("mcpServers", {})
@@ -359,8 +392,8 @@ class McpIntegrationView(QWidget):
                     self._mcp_cmd_input.setText(cmd)
                     self._mcp_args_input.setText(args_str)
                     endpoint = f"{cmd} {args_str}"
-                    self._mcp_endpoint_metric.set_value(endpoint[:60] + ("..." if len(endpoint) > 60 else ""))
-                    self._mcp_endpoint_metric.set_subtext("MCP server command")
+                    self._mcp_endpoint_metric._value_label.setText(endpoint[:60] + ("..." if len(endpoint) > 60 else ""))  # type: ignore[attr-defined]
+                    self._mcp_endpoint_metric._sub_label.setText("MCP server command")  # type: ignore[attr-defined]
         except Exception:
             pass
 
@@ -376,31 +409,23 @@ class McpIntegrationView(QWidget):
         except Exception:
             mcp_servers = {}
 
-        self._mcp_table.setRowCount(len(mcp_servers))
-        if len(mcp_servers) == 0:
-            self._mcp_table.hide()
-            self._mcp_table_empty.show()
-            return
-
-        self._mcp_table.show()
-        self._mcp_table_empty.hide()
-
-        for row, (name, info) in enumerate(mcp_servers.items()):
+        rows = []
+        for name, info in mcp_servers.items():
             if not isinstance(info, dict):
                 continue
-            self._mcp_table.setItem(row, 0, QTableWidgetItem(name))
-            self._mcp_table.setItem(row, 1, QTableWidgetItem(str(info.get("command", ""))))
+            cmd = str(info.get("command", ""))
             args = info.get("args", [])
             if isinstance(args, list):
                 args_str = " ".join(args)
             else:
                 args_str = str(args)
-            self._mcp_table.setItem(row, 2, QTableWidgetItem(args_str))
-            status_item = QTableWidgetItem("Configured")
-            status_item.setStyleSheet(f"color: {STATUS_CONNECTED};")
-            self._mcp_table.setItem(row, 3, status_item)
+            rows.append([name, cmd, args_str, "Configured"])
 
-        self._mcp_table.resizeColumnsToContents()
+        self._tools_table.set_rows(rows)
+
+        count = len(rows)
+        self._tools_table_empty.setVisible(count == 0)
+        self._tools_table.setVisible(count > 0)
 
     # ------------------------------------------------------------------
     # Actions
@@ -517,8 +542,10 @@ class McpIntegrationView(QWidget):
     def _on_verification_started(self) -> None:
         """Handle verification start."""
         self._verify_btn.setEnabled(False)
-        self._mcp_status_metric.set_value("Validating...")
-        self._mcp_status_metric.set_subtext("Verifying MCP connection...")
+        self._mcp_status_metric._value_label.setText("Validating...")  # type: ignore[attr-defined]
+        self._mcp_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+            f"color: {ACCENT_WARNING}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+        )
         self._error_label.hide()
 
     @Slot(object)
@@ -530,18 +557,36 @@ class McpIntegrationView(QWidget):
 
         # Update status based on result
         if result.success:
-            self._mcp_status_metric.set_value("Ready")
-            self._mcp_status_metric.set_subtext("MCP server verified")
-            self._mcp_endpoint_metric.set_value(
-                f"{config.get('command', '')} {' '.join(config.get('args', []))}"
+            self._mcp_status_metric._value_label.setText("Ready")  # type: ignore[attr-defined]
+            self._mcp_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {STATUS_CONNECTED}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
             )
-            self._mcp_endpoint_metric.set_subtext("MCP server command")
+            # Read current config to display endpoint
+            try:
+                kilo_config = read_kilo_config()
+                mcp_servers = kilo_config.get("mcpServers", {})
+                if isinstance(mcp_servers, dict):
+                    arrc_cfg = mcp_servers.get("arrc", {})
+                    if isinstance(arrc_cfg, dict):
+                        cmd = arrc_cfg.get("command", "python3")
+                        args = arrc_cfg.get("args", [])
+                        if isinstance(args, list):
+                            args_str = " ".join(args)
+                        else:
+                            args_str = str(args)
+                        self._mcp_endpoint_metric._value_label.setText(f"{cmd} {args_str}")  # type: ignore[attr-defined]
+                        self._mcp_endpoint_metric._sub_label.setText("MCP server command")  # type: ignore[attr-defined]
+            except Exception:
+                self._mcp_endpoint_metric._value_label.setText("Configured")  # type: ignore[attr-defined]
+                self._mcp_endpoint_metric._sub_label.setText("MCP server command")  # type: ignore[attr-defined]
         else:
-            self._mcp_status_metric.set_value("Error")
-            self._mcp_status_metric.set_subtext(result.error_message or "Verification failed")
+            self._mcp_status_metric._value_label.setText("Error")  # type: ignore[attr-defined]
+            self._mcp_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {STATUS_ERROR}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+            )
 
-        # Update artifacts table with discovered tools
-        self._populate_artifacts_table(result.tools_discovered)
+        # Update tools table with discovered tools
+        self._populate_tools_table(result.tools_discovered)
 
         self._error_label.hide()
 
@@ -549,28 +594,21 @@ class McpIntegrationView(QWidget):
     def _on_verification_failed(self, error_message: str) -> None:
         """Handle verification failure."""
         self._verify_btn.setEnabled(True)
-        self._mcp_status_metric.set_value("Error")
-        self._mcp_status_metric.set_subtext(error_message or "Verification failed")
+        self._mcp_status_metric._value_label.setText("Error")  # type: ignore[attr-defined]
+        self._mcp_status_metric._value_label.setStyleSheet(  # type: ignore[attr-defined]
+            f"color: {STATUS_ERROR}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+        )
         self._error_label.setText(f"Verification failed: {error_message}")
         self._error_label.show()
 
-    def _populate_artifacts_table(self, tools: list[str]) -> None:
+    def _populate_tools_table(self, tools: list[str]) -> None:
         """Populate the discovered tools table."""
-        self._mcp_table.setRowCount(len(tools))
-        if len(tools) == 0:
-            self._mcp_table.hide()
-            self._mcp_table_empty.show()
-            return
+        rows = []
+        for tool_name in tools:
+            rows.append([tool_name, "arrc", "—", "Discovered"])
 
-        self._mcp_table.show()
-        self._mcp_table_empty.hide()
+        self._tools_table.set_rows(rows)
 
-        for row, tool_name in enumerate(tools):
-            self._mcp_table.setItem(row, 0, QTableWidgetItem(tool_name))
-            self._mcp_table.setItem(row, 1, QTableWidgetItem(""))
-            self._mcp_table.setItem(row, 2, QTableWidgetItem(""))
-            status_item = QTableWidgetItem("Discovered")
-            status_item.setStyleSheet(f"color: {STATUS_CONNECTED};")
-            self._mcp_table.setItem(row, 3, status_item)
-
-        self._mcp_table.resizeColumnsToContents()
+        count = len(rows)
+        self._tools_table_empty.setVisible(count == 0)
+        self._tools_table.setVisible(count > 0)

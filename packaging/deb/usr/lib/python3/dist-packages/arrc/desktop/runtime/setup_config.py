@@ -29,6 +29,7 @@ from typing import Any
 
 USER_CONFIG_DIR = Path.home() / ".config" / "arrc"
 SECRETS_ENV_PATH = USER_CONFIG_DIR / "secrets.env"
+SETUP_STATE_PATH = USER_CONFIG_DIR / "setup_state.json"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 KILO_CONFIG_DIR = Path.home() / ".kilo"
 KILO_AGENT_MANAGER_CONFIG = KILO_CONFIG_DIR / "agent-manager.json"
@@ -56,6 +57,7 @@ class SetupState:
 
     nvidia_api_key_configured: bool = False
     nvidia_api_key_value: str = ""
+    litellm_api_key_value: str = ""
     litellm_available: bool = False
     litellm_base_url: str = "http://localhost:4000"
     redis_available: bool = False
@@ -460,9 +462,21 @@ def build_setup_state() -> SetupState:
         else:
             mcp_endpoint = cmd
 
+    saved_state: dict[str, Any] = {}
+    if SETUP_STATE_PATH.exists():
+        try:
+            with SETUP_STATE_PATH.open("r", encoding="utf-8") as f:
+                saved_state = json.load(f)
+            if not isinstance(saved_state, dict):
+                saved_state = {}
+        except (json.JSONDecodeError, OSError):
+            saved_state = {}
+
     return SetupState(
         nvidia_api_key_configured=bool(secrets.get("NVIDIA_API_KEY")),
         nvidia_api_key_value=secrets.get("NVIDIA_API_KEY", ""),
+        litellm_api_key_value=secrets.get("LITELLM_MASTER_KEY", ""),
+        setup_complete=bool(saved_state.get("setup_complete", False)),
         litellm_base_url=os.getenv("ARRC_LITELLM_BASE_URL", "http://localhost:4000"),
         redis_host=os.getenv("ARRC_REDIS_HOST", "localhost"),
         redis_port=int(os.getenv("ARRC_REDIS_PORT", "6379")),
@@ -477,11 +491,31 @@ def build_setup_state() -> SetupState:
 def save_setup_state(state: SetupState) -> None:
     """Persist setup state to secrets.env where applicable.
 
-    Only the NVIDIA API key is persisted to disk; all other state is
-    ephemeral and derived from the environment at runtime.
+    Secrets are stored in ``secrets.env`` and completion state is
+    persisted separately in ``setup_state.json``.
     """
     if state.nvidia_api_key_value:
         write_secret_env("NVIDIA_API_KEY", state.nvidia_api_key_value)
+    if state.litellm_api_key_value:
+        write_secret_env("LITELLM_MASTER_KEY", state.litellm_api_key_value)
+
+    SETUP_STATE_PATH.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    tmp_fd, tmp_path = tempfile.mkstemp(
+        dir=str(SETUP_STATE_PATH.parent),
+        prefix=".setup_state_tmp_",
+    )
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+            json.dump({"setup_complete": bool(state.setup_complete)}, f, indent=2)
+            f.write("\n")
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, str(SETUP_STATE_PATH))
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
 
 
 def clear_setup_state() -> None:

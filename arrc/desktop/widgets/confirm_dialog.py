@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 
 
 class ConfirmDialog(QDialog):
@@ -39,8 +39,8 @@ class ConfirmDialog(QDialog):
 
     def _setup_ui(self, message: str, detail: str) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(16)
+        layout.setContentsMargins(SPACE_LG_PX, SPACE_MD_PX, SPACE_LG_PX, SPACE_MD_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Message
         msg_label = QLabel(message)

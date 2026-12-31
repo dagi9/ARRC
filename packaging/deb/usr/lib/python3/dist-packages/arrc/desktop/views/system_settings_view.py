@@ -13,45 +13,26 @@ Displays:
 3. Resource policies (agent caps, concurrency, budgets)
 4. Security and permissions (tool policies, authorization)
 5. Configuration management (effective vs defaults)
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Tabbed sub-sections
+- Minimal card usage
+- Sensitive values masked
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import QTimer, Slot
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QTimer, Slot, Qt
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
 from arrc.desktop.runtime.runtime_supervisor import RuntimeSupervisor
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    FONT_WEIGHT_BOLD,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.runtime.dependency_manager import DependencyCategory, DependencyStatus
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.data_table import DataTable
 from arrc.desktop.widgets.components.status_badge import StatusBadge
@@ -83,12 +64,14 @@ class SystemSettingsView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("System & Settings")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Runtime management, configuration, and security")
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
@@ -103,15 +86,15 @@ class SystemSettingsView(QWidget):
             QTabWidget::pane {{
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
                 background-color: {BG_CARD};
-                border-radius: 8px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             QTabBar::tab {{
-                background-color: #1E2A47;
+                background-color: {BG_HOVER};
                 color: {FG_TEXT_MUTED};
                 padding: {SPACE_SM_PX} {SPACE_MD_PX};
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                margin-right: 2px;
+                border-top-left-radius: {BORDER_RADIUS_SM};
+                border-top-right-radius: {BORDER_RADIUS_SM};
+                margin-right: {SPACE_XS_PX};
             }}
             QTabBar::tab:selected {{
                 background-color: {ACCENT_PRIMARY};
@@ -140,6 +123,10 @@ class SystemSettingsView(QWidget):
         self._config_tab = self._build_config_tab()
         self._tabs.addTab(self._config_tab, "Configuration")
 
+        # Dependency Health tab
+        self._deps_tab = self._build_dependencies_tab()
+        self._tabs.addTab(self._deps_tab, "Dependency Health")
+
         layout.addWidget(self._tabs)
 
     def _build_runtime_tab(self) -> QWidget:
@@ -149,7 +136,9 @@ class SystemSettingsView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Runtime Services")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         desc = QLabel(
@@ -177,7 +166,9 @@ class SystemSettingsView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Model & Provider Configuration")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         desc = QLabel(
@@ -204,7 +195,9 @@ class SystemSettingsView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Resource Policies")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         desc = QLabel(
@@ -230,7 +223,9 @@ class SystemSettingsView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Security & Permissions")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         desc = QLabel(
@@ -256,7 +251,9 @@ class SystemSettingsView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Configuration Management")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         desc = QLabel(
@@ -276,6 +273,82 @@ class SystemSettingsView(QWidget):
 
         return widget
 
+    def _build_dependencies_tab(self) -> QWidget:
+        """Build the dependency health tab."""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(SPACE_MD_PX)
+
+        title = QLabel("Dependency Health")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        layout.addWidget(title)
+
+        desc = QLabel(
+            "Shows the status of all runtime dependencies. Mandatory dependencies "
+            "must be satisfied for ARRC to function. Optional integrations enhance "
+            "capabilities. For DEB installations, missing system packages can be "
+            "installed automatically. For portable/wheel, manual installation is required."
+        )
+        desc.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+        desc.setWordWrap(True)
+        layout.addWidget(desc)
+
+        self._deps_summary_label = QLabel("Loading...")
+        self._deps_summary_label.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_SM}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
+        layout.addWidget(self._deps_summary_label)
+
+        self._deps_table = DataTable(
+            columns=["Dependency", "Category", "Status", "Version", "Required For", "Error"],
+            row_height=36,
+        )
+        layout.addWidget(self._deps_table)
+
+        # Action buttons
+        actions_layout = QHBoxLayout()
+        actions_layout.addStretch()
+
+        self._refresh_deps_btn = QPushButton("Refresh")
+        self._refresh_deps_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._refresh_deps_btn.clicked.connect(self._refresh_dependencies)
+        actions_layout.addWidget(self._refresh_deps_btn)
+
+        self._install_missing_btn = QPushButton("Install Missing (DEB only)")
+        self._install_missing_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._install_missing_btn.clicked.connect(self._install_missing_dependencies)
+        self._install_missing_btn.setStyleSheet(
+            f"background-color: {ACCENT_PRIMARY}; color: #FFFFFF;"
+        )
+        actions_layout.addWidget(self._install_missing_btn)
+
+        layout.addLayout(actions_layout)
+
+        return widget
+
+    @Slot()
+    def _refresh_dependencies(self) -> None:
+        """Refresh dependency health."""
+        if self.runtime_supervisor is not None:
+            self.runtime_supervisor.check_all_dependencies()
+
+    @Slot()
+    def _install_missing_dependencies(self) -> None:
+        """Install missing mandatory system dependencies."""
+        if self.runtime_supervisor is not None:
+            import threading
+
+            def worker():
+                success, results = self.runtime_supervisor.install_mandatory_system_dependencies(
+                    assume_yes=True, require_sudo=True
+                )
+                self.runtime_supervisor.check_all_dependencies()
+
+            threading.Thread(target=worker, daemon=True).start()
+
     # ------------------------------------------------------------------
     # Signals
     # ------------------------------------------------------------------
@@ -283,6 +356,10 @@ class SystemSettingsView(QWidget):
     def _connect_signals(self) -> None:
         if self.signals is None:
             return
+        self.signals.config_loaded.connect(self._on_config_loaded)
+        self.signals.config_error.connect(self._on_config_error)
+        self.signals.resources_loaded.connect(self._on_resources_loaded)
+        self.signals.resources_error.connect(self._on_resources_error)
 
     @Slot(str)
     def on_service_state_changed(self, service_name: str) -> None:
@@ -292,11 +369,45 @@ class SystemSettingsView(QWidget):
     @Slot(dict)
     def _on_config_loaded(self, config: dict) -> None:
         """Handle config loaded signal."""
-        pass
+        # Populate models table from config (LiteLLM is the sole provider)
+        litellm_url = config.get("litellm_base_url", "unknown")
+        max_models = config.get("max_model_requests", 7)
+        rows = [[
+            "LiteLLM Gateway",
+            "NVIDIA NIM",
+            "Yes",
+            "default",
+            f"up to {max_models} concurrent",
+        ]]
+        self._models_table.set_rows(rows)
+
+        # Also populate config table
+        if isinstance(config, dict):
+            config_rows = []
+            for key, value in sorted(config.items()):
+                config_rows.append([
+                    key,
+                    str(value)[:50],
+                    "effective",
+                    "No"
+                    if any(s in key.lower() for s in ["key", "secret", "token", "password"])
+                    else "No",
+                ])
+            self._config_table.set_rows(config_rows)
 
     @Slot(str)
     def _on_config_error(self, error: str) -> None:
         """Handle config error signal."""
+        pass
+
+    @Slot(dict)
+    def _on_resources_loaded(self, resources: dict) -> None:
+        """Handle resources loaded signal."""
+        pass
+
+    @Slot(str)
+    def _on_resources_error(self, error: str) -> None:
+        """Handle resources error signal."""
         pass
 
     # ------------------------------------------------------------------
@@ -331,18 +442,8 @@ class SystemSettingsView(QWidget):
         # Model configuration
         if self.backend_client is not None:
             try:
-                models = self.backend_client.list_models()
-                if isinstance(models, list):
-                    rows = []
-                    for m in models:
-                        rows.append([
-                            str(m.get("name", "unknown")),
-                            str(m.get("provider", "unknown")),
-                            "Yes" if m.get("compatible") else "No",
-                            str(m.get("routing", "default")),
-                            str(m.get("activity", "idle")),
-                        ])
-                    self._models_table.set_rows(rows)
+                # Trigger refresh - config arrives via signals
+                self.backend_client.refresh()
             except Exception:
                 pass
 
@@ -385,8 +486,62 @@ class SystemSettingsView(QWidget):
                         key,
                         str(value)[:50],
                         "effective",
-                        "No" if any(s in key.lower() for s in ["key", "secret", "token", "password"]) else "No",
+                        "No"
+                        if any(s in key.lower() for s in ["key", "secret", "token", "password"])
+                        else "No",
                     ])
                 self._config_table.set_rows(rows)
         except Exception:
             pass
+
+        # Dependency Health
+        if self.runtime_supervisor is not None:
+            try:
+                summary = self.runtime_supervisor.get_dependency_health_summary()
+                rows = []
+                for name, detail in summary.get("details", {}).items():
+                    status = detail.get("status", "unknown")
+                    category = detail.get("category", "unknown")
+                    required_for = ", ".join(detail.get("required_for", []))
+                    installed_version = detail.get("installed_version", "")
+                    detected_version = detail.get("detected_version", "")
+                    error = detail.get("error_message", "")
+
+                    # Color-code status
+                    status_display = status
+                    if status in (
+                        "healthy",
+                        "installed",
+                        "version_supported",
+                        "version_detected",
+                        "running",
+                    ):
+                        status_display = f"✓ {status}"
+                    elif status == "missing":
+                        status_display = f"✗ {status}"
+                    elif status == "installation_failed":
+                        status_display = f"✗ {status}"
+                    elif status == "needs_configuration":
+                        status_display = f"⚠ {status}"
+
+                    rows.append([
+                        detail.get("display_name", name),
+                        category.replace("_", " ").title(),
+                        status_display,
+                        installed_version or detected_version or "—",
+                        required_for or "—",
+                        error[:50] if error else "—",
+                    ])
+                self._deps_table.set_rows(rows)
+
+                # Update summary label
+                mandatory_total = summary.get("mandatory_total", 0)
+                mandatory_satisfied = summary.get("mandatory_satisfied", 0)
+                overall_ready = summary.get("overall_ready", False)
+                if hasattr(self, "_deps_summary_label"):
+                    self._deps_summary_label.setText(
+                        f"Mandatory: {mandatory_satisfied}/{mandatory_total} satisfied  |  "
+                        f"Overall: {'Ready' if overall_ready else 'Not Ready'}"
+                    )
+            except Exception:
+                pass

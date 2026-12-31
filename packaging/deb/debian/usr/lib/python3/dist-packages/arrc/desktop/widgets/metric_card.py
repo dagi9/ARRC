@@ -5,8 +5,7 @@ from __future__ import annotations
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
-from arrc.desktop.styles.tokens import FONT_SIZE_XL2
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 
 
 class MetricCard(QFrame):
@@ -20,16 +19,16 @@ class MetricCard(QFrame):
 
     def _setup_ui(self, title: str, value: str, subtext: str) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(4)
+        layout.setContentsMargins(SPACE_XS_PX, SPACE_XS_PX, SPACE_XS_PX, SPACE_XS_PX)
+        layout.setSpacing(SPACE_XS_PX)
 
         self._label = QLabel(title)
         self._label.setObjectName("metric_label")
-        self._label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-weight: {FONT_WEIGHT_MEDIUM};")
+        self._label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_XS}; font-weight: {FONT_WEIGHT_MEDIUM};")
 
         self._value = QLabel(value)
         self._value.setObjectName("metric_value")
-        self._value.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL2}; font-weight: {FONT_WEIGHT_BOLD};")
+        self._value.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};")
 
         self._subtext = QLabel(subtext)
         self._subtext.setObjectName("metric_subtext")
@@ -38,7 +37,6 @@ class MetricCard(QFrame):
         layout.addWidget(self._label)
         layout.addWidget(self._value)
         layout.addWidget(self._subtext)
-
     def set_value(self, value: str) -> None:
         """Update the metric value."""
         self._value.setText(value)

@@ -38,7 +38,6 @@ from arrc.desktop.styles.tokens import (
     FONT_SIZE_MD,
     FONT_SIZE_SM,
     FONT_SIZE_XL,
-    FONT_SIZE_XL2,
     FONT_SIZE_XS,
     FONT_WEIGHT_BOLD,
     FONT_WEIGHT_MEDIUM,
@@ -149,17 +148,38 @@ class Theme:
             border-right: {BORDER_WIDTH} solid {BORDER_SUBTLE};
         }}
 
+        QLabel#sidebar_app_name {{
+            color: {ACCENT_PRIMARY};
+            font-size: 18px;
+            font-weight: {FONT_WEIGHT_BOLD};
+        }}
+
+        QLabel#sidebar_app_subtitle {{
+            color: {FG_TEXT_MUTED};
+            font-size: {FONT_SIZE_XS};
+            font-weight: {FONT_WEIGHT_MEDIUM};
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }}
+
+        QLabel#sidebar_group_label {{
+            color: {FG_TEXT_DIM};
+            font-size: {FONT_SIZE_XS};
+            font-weight: {FONT_WEIGHT_SEMIBOLD};
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }}
+
         QPushButton#nav_item {{
             background-color: transparent;
             color: {FG_TEXT_MUTED};
             text-align: left;
-            padding: {SPACE_MD} {SPACE_LG};
+            padding: {SPACE_SM} {SPACE_MD};
             font-size: {FONT_SIZE_BASE};
             font-weight: {FONT_WEIGHT_MEDIUM};
             border: none;
             border-radius: {BORDER_RADIUS_MD};
-            margin: {SPACE_XS} {SPACE_MD};
-            text-decoration: none;
+            margin: 0 {SPACE_XS};
         }}
 
         QPushButton#nav_item:hover {{
@@ -169,9 +189,7 @@ class Theme:
 
         QPushButton#nav_item:checked {{
             background-color: {BG_ACTIVE};
-            color: {ACCENT_PRIMARY};
-            border-left: 3px solid {ACCENT_PRIMARY};
-            padding-left: calc({SPACE_LG} - 3px);
+            color: {FG_TEXT};
         }}
 
         QLabel#nav_label {{
@@ -211,17 +229,18 @@ class Theme:
         }}
 
         QPushButton#topbar_action {{
-            background-color: {BG_INPUT};
-            color: {FG_TEXT};
-            border: {BORDER_WIDTH} solid {BORDER_INPUT};
+            background-color: transparent;
+            color: {FG_TEXT_MUTED};
+            border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
             border-radius: {BORDER_RADIUS_MD};
-            padding: {SPACE_SM} {SPACE_MD};
+            padding: {SPACE_XS} {SPACE_MD};
             font-size: {FONT_SIZE_SM};
         }}
 
         QPushButton#topbar_action:hover {{
             background-color: {BG_HOVER};
             border-color: {BORDER_FOCUS};
+            color: {FG_TEXT};
         }}
 
         QPushButton#topbar_action:pressed {{
@@ -244,7 +263,7 @@ class Theme:
 
         QLabel#metric_value {{
             color: {FG_TEXT};
-            font-size: {FONT_SIZE_XL2};
+            font-size: {FONT_SIZE_LG};
             font-weight: {FONT_WEIGHT_BOLD};
         }}
 

@@ -20,8 +20,8 @@ from arrc.desktop.adapters.elrs_adapter import ELRSAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
 from arrc.desktop.runtime.runtime_supervisor import RuntimeSupervisor
+from arrc.desktop.styles.design_tokens import BG_APP  # noqa: F401
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import BG_APP, FG_TEXT_MUTED, FONT_SIZE_BASE, FONT_SIZE_XL2
 from arrc.desktop.views.authorization_center_view import AuthorizationCenterView
 from arrc.desktop.views.deliverables_qa_view import DeliverablesQAView
 from arrc.desktop.views.engineering_team_view import EngineeringTeamView
@@ -108,39 +108,14 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.setStyleSheet(f"QStackedWidget {{ background-color: {BG_APP}; }}")
 
-        # Create all views
+        # Create views lazily on first access for faster startup
         self._views: dict[str, QWidget] = {}
-        for view_id, view_class in self.VIEW_MAP.items():
-            if view_id == "overview":
-                view = view_class(
-                    backend_client=self.backend_client,
-                    signals=self.signals,
-                )
-            elif view_id in ("workflows", "engineering_team", "projects", "deliverables_qa", "execution_history"):
-                view = view_class(
-                    backend_client=self.backend_client,
-                    signals=self.signals,
-                )
-            elif view_id == "system_settings":
-                view = view_class(
-                    backend_client=self.backend_client,
-                    signals=self.signals,
-                    runtime_supervisor=self.runtime_supervisor,
-                )
-            elif view_id == "authorization_center":
-                view = view_class(
-                    backend_client=self.backend_client,
-                    signals=self.signals,
-                )
-            else:
-                view = view_class()
-            self._views[view_id] = view
-            self.stack.addWidget(view)
+        self._view_classes: dict[str, Any] = dict(self.VIEW_MAP)
 
         content_layout.addWidget(self.stack, stretch=1)
         layout.addWidget(content, stretch=1)
 
-        # Show Overview by default
+        # Show Overview by default (creates the view on first access)
         self._switch_view("overview")
 
     def _connect_signals(self) -> None:
@@ -166,18 +141,98 @@ class MainWindow(QMainWindow):
         self.signals.overview_loaded.connect(self._views["overview"].on_overview_loaded)
         self.signals.overview_error.connect(self._views["overview"].on_overview_error)
 
+        # Resources signals
+        self.signals.resources_loaded.connect(self._views["overview"].on_resources_loaded)
+        self.signals.resources_error.connect(self._views["overview"].on_resources_error)
+
+        # Agents signals
+        if "engineering_team" in self._views:
+            self.signals.agents_loaded.connect(self._views["engineering_team"].on_agents_loaded)
+            self.signals.agents_error.connect(self._views["engineering_team"].on_agents_error)
+
         # System settings signals
-        self.signals.config_loaded.connect(self._views["system_settings"]._on_config_loaded)
-        self.signals.config_error.connect(self._views["system_settings"]._on_config_error)
+        if "system_settings" in self._views:
+            self.signals.config_loaded.connect(self._views["system_settings"]._on_config_loaded)
+            self.signals.config_error.connect(self._views["system_settings"]._on_config_error)
+
+        # Authorization signals
+        if "authorization_center" in self._views:
+            self.signals.authorization_requests_loaded.connect(
+                self._views["authorization_center"].on_authorization_requests_loaded
+            )
+            self.signals.authorization_requests_error.connect(
+                self._views["authorization_center"].on_authorization_requests_error
+            )
+            self.signals.audit_loaded.connect(
+                self._views["authorization_center"].on_authorization_history_loaded
+            )
+            self.signals.audit_error.connect(
+                self._views["authorization_center"].on_authorization_history_error
+            )
+
+    def _connect_view_signals(self, view_id: str, view: QWidget) -> None:
+        """Connect backend signals to a newly created view."""
+        if self.signals is None:
+            return
+
+        view = self._views.get(view_id)
+        if view is None:
+            return
+
+        if view_id == "engineering_team":
+            self.signals.agents_loaded.connect(view.on_agents_loaded)
+            self.signals.agents_error.connect(view.on_agents_error)
+
+        if view_id == "system_settings":
+            self.signals.config_loaded.connect(view._on_config_loaded)
+            self.signals.config_error.connect(view._on_config_error)
+
+        if view_id == "authorization_center":
+            self.signals.authorization_requests_loaded.connect(
+                view.on_authorization_requests_loaded
+            )
+            self.signals.authorization_requests_error.connect(
+                view.on_authorization_requests_error
+            )
+            self.signals.audit_loaded.connect(
+                view.on_authorization_history_loaded
+            )
+            self.signals.audit_error.connect(
+                view.on_authorization_history_error
+            )
 
     # ------------------------------------------------------------------
     # View switching
     # ------------------------------------------------------------------
 
     def _switch_view(self, view_id: str) -> None:
-        """Switch to the requested view."""
+        """Switch to the requested view, creating it lazily on first access."""
         if view_id not in self._views:
-            return
+            view_class = self._view_classes.get(view_id)
+            if view_class is None:
+                return
+
+            if view_id == "overview":
+                view = view_class(backend_client=self.backend_client, signals=self.signals)
+            elif view_id in ("workflows", "engineering_team", "projects", "deliverables_qa", "execution_history"):
+                view = view_class(backend_client=self.backend_client, signals=self.signals)
+            elif view_id == "system_settings":
+                view = view_class(
+                    backend_client=self.backend_client,
+                    signals=self.signals,
+                    runtime_supervisor=self.runtime_supervisor,
+                )
+            elif view_id == "authorization_center":
+                view = view_class(backend_client=self.backend_client, signals=self.signals)
+            else:
+                view = view_class()
+
+            self._views[view_id] = view
+            self.stack.addWidget(view)
+
+            # Connect signals for the newly created view
+            self._connect_view_signals(view_id, view)
+
         self.stack.setCurrentWidget(self._views[view_id])
         self.topbar.set_title(view_id.replace("_", " ").title())
 
@@ -257,7 +312,7 @@ def create_application() -> QApplication:
     if app is None:
         app = QApplication([])
     app.setApplicationName("ARRC Desktop Command Center")
-    app.setApplicationVersion("0.1.0-ng6-p1")
+    app.setApplicationVersion("2.3.3")
     app.setOrganizationName("ARRC")
     app.setStyleSheet(Theme.application_stylesheet())
     return app

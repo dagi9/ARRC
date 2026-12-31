@@ -73,7 +73,7 @@ class PermissionPrompt(QDialog):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setContentsMargins(SPACE_LG_PX, SPACE_MD_PX, SPACE_LG_PX, SPACE_MD_PX)
         layout.setSpacing(SPACE_MD_PX)
 
         # Header

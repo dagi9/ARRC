@@ -24,14 +24,23 @@ import os
 import shutil
 import socket
 import threading
+import time
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from PySide6.QtCore import QObject, Signal
 
 from arrc.core.config import ARRCConfig, load_config
 from arrc.core.logging import logger
+from arrc.desktop.runtime.dependency_manager import (
+    DependencyManager,
+    DependencyHealth,
+    DependencyStatus,
+    DependencyCategory,
+    DistributionType,
+    detect_distribution,
+)
 from arrc.desktop.runtime.health_checks import (
     HealthCheckResult,
     check_litellm_health,
@@ -57,7 +66,13 @@ class RuntimeSupervisor(QObject):
         supervisor_started: Emitted when initialization completes
         supervisor_stopped: Emitted when shutdown completes
         supervisor_error: Emitted on critical errors
-    """
+        bootstrap_progress: Emitted during bootstrap (step_name, progress_0_100)
+        bootstrap_completed: Emitted when bootstrap completes (success, report)
+        dependency_health_changed: Emitted when dependency health changes
+        service_starting: Emitted when a service starts
+        service_started: Emitted when a service finishes starting
+        service_failed: Emitted when a service fails to start
+        """
 
     service_state_changed = Signal(str)  # service name
     service_healthy = Signal(str)        # service name
@@ -65,6 +80,12 @@ class RuntimeSupervisor(QObject):
     supervisor_started = Signal()
     supervisor_stopped = Signal()
     supervisor_error = Signal(str)       # error message
+    bootstrap_progress = Signal(str, int)  # step_name, progress
+    bootstrap_completed = Signal(bool, dict)  # success, report
+    dependency_health_changed = Signal(str, dict)  # name, health_dict
+    service_starting = Signal(str)       # service name
+    service_started = Signal(str, bool)  # name, success
+    service_failed = Signal(str, str)    # name, error_message
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -76,10 +97,17 @@ class RuntimeSupervisor(QObject):
         self._initialized = False
         self._started = False
 
+        # Dependency manager for automated installation/bootstrap
+        self._dep_manager = DependencyManager(detect_distribution())
+
         # Health check interval (seconds)
         self._health_check_interval = 15.0
         self._health_timer: threading.Thread | None = None
         self._health_stop = threading.Event()
+
+        # Bootstrap thread
+        self._bootstrap_thread: threading.Thread | None = None
+        self._bootstrap_stop = threading.Event()
 
     # ------------------------------------------------------------------
     # Properties
@@ -125,6 +153,16 @@ class RuntimeSupervisor(QObject):
                 for sm in self._services.values()
             )
 
+    @property
+    def dependency_manager(self) -> DependencyManager:
+        """Return the dependency manager instance."""
+        return self._dep_manager
+
+    @property
+    def distribution(self) -> DistributionType:
+        """Return the detected distribution type."""
+        return self._dep_manager.distribution
+
     # ------------------------------------------------------------------
     # Initialization
     # ------------------------------------------------------------------
@@ -157,6 +195,7 @@ class RuntimeSupervisor(QObject):
                 extra={
                     "component": "runtime_supervisor",
                     "services": list(self._services.keys()),
+                    "distribution": self._dep_manager.distribution.value,
                 },
             )
             self.supervisor_started.emit()
@@ -282,12 +321,15 @@ class RuntimeSupervisor(QObject):
     # Start / Stop
     # ------------------------------------------------------------------
 
-    def start_all(self) -> dict[str, ServiceInfo]:
-        """Start all services in dependency order.
+    def start_all(self) -> None:
+        """Start all services in dependency order asynchronously.
 
         Order: Redis -> LiteLLM -> ARRC Backend -> MCP
 
-        Returns a dictionary mapping service name to ServiceInfo.
+        This method returns immediately; results are delivered via signals:
+        - service_starting(name): service is starting
+        - service_started(name, success): service started (or failed)
+        - service_failed(name, error): service failed to start
         """
         if not self._initialized:
             raise RuntimeError("Runtime Supervisor not initialized")
@@ -298,34 +340,45 @@ class RuntimeSupervisor(QObject):
         # Dependency order: Redis first, then LiteLLM, then Backend, then MCP
         start_order = ["redis", "litellm", "arrc-backend", "arrc-mcp"]
 
-        results: dict[str, ServiceInfo] = {}
+        # Start services sequentially in background thread
+        thread = threading.Thread(target=self._start_services_sequential, args=(start_order,), daemon=True)
+        thread.start()
+
+    def _start_services_sequential(self, start_order: list[str]) -> None:
+        """Start services sequentially in a background thread."""
         for name in start_order:
             sm = self._services.get(name)
             if sm is None:
                 continue
 
             # Skip if already running or externally owned and available
-            info = sm.info
-            if info.state.is_active:
-                results[name] = info
-                continue
+            with self._lock:
+                info = sm.info
+                if info.state.is_active:
+                    self.service_started.emit(name, True)
+                    continue
 
+            # Emit starting signal
+            self.service_starting.emit(name)
+
+            # Start service (this will block in background thread)
             info = sm.start()
-            results[name] = info
-            self._emit_state_changed(name)
 
-            # If a critical service failed, stop trying to start dependents
-            if info.state.is_terminal_failure and sm.is_owned:
-                logger.error(
-                    f"Critical service '{name}' failed to start",
-                    extra={"component": "runtime_supervisor", "service": name},
-                )
-                break
-
-        return results
+            # Emit result
+            if info.state.is_active:
+                self.service_started.emit(name, True)
+            else:
+                self.service_failed.emit(name, info.last_error or "Unknown error")
+                # If a critical service failed, stop trying to start dependents
+                if info.state.is_terminal_failure and self._services[name].is_owned:
+                    logger.error(
+                        f"Critical service '{name}' failed to start",
+                        extra={"component": "runtime_supervisor", "service": name},
+                    )
+                    break
 
     def start_service(self, name: str) -> ServiceInfo | None:
-        """Start a specific service."""
+        """Start a specific service asynchronously."""
         if not self._initialized:
             raise RuntimeError("Runtime Supervisor not initialized")
 
@@ -334,9 +387,25 @@ class RuntimeSupervisor(QObject):
             if sm is None:
                 return None
 
+        # Start in background thread
+        thread = threading.Thread(target=self._start_single_service, args=(name,), daemon=True)
+        thread.start()
+
+        # Return current info immediately (will be updated when start completes)
+        with self._lock:
+            return self._services[name].info
+
+    def _start_single_service(self, name: str) -> None:
+        """Start a single service in background thread."""
+        self.service_starting.emit(name)
+        sm = self._services.get(name)
+        if sm is None:
+            return
         info = sm.start()
-        self._emit_state_changed(name)
-        return info
+        if info.state.is_active:
+            self.service_started.emit(name, True)
+        else:
+            self.service_failed.emit(name, info.last_error or "Unknown error")
 
     def stop_all(self) -> dict[str, bool]:
         """Stop all owned services in reverse dependency order.
@@ -461,6 +530,147 @@ class RuntimeSupervisor(QObject):
         return result
 
     # ------------------------------------------------------------------
+    # Dependency Management (NEW)
+    # ------------------------------------------------------------------
+
+    def check_dependency_health(self, name: str, force: bool = False) -> DependencyHealth:
+        """Check health of a specific dependency."""
+        health = self._dep_manager.check_dependency(name, force=force)
+        self.dependency_health_changed.emit(name, health.to_dict())
+        return health
+
+    def check_all_dependencies(self) -> dict[str, DependencyHealth]:
+        """Check health of all registered dependencies."""
+        results = self._dep_manager.check_all_dependencies()
+        for name, health in results.items():
+            self.dependency_health_changed.emit(name, health.to_dict())
+        return results
+
+    def get_dependency_health_summary(self) -> dict[str, Any]:
+        """Get a summary of all dependency health."""
+        return self._dep_manager.get_health_summary()
+
+    def install_mandatory_system_dependencies(
+        self,
+        assume_yes: bool = False,
+        require_sudo: bool = True,
+        progress_callback: Optional[Callable[[str, int], None]] = None
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        """Install all mandatory system dependencies via apt.
+
+        Only works on Debian-based distributions. For other distributions,
+        returns instructions for manual installation.
+        """
+        if self._dep_manager.is_debian_package or self._dep_manager.is_development:
+            def wrapped_callback(step: str, progress: float):
+                if progress_callback:
+                    progress_callback(step, int(progress))
+
+            success, results = self._dep_manager.install_mandatory_system_deps(
+                assume_yes=assume_yes, require_sudo=require_sudo
+            )
+            # Refresh health after installation
+            self.check_all_dependencies()
+            return success, results
+        else:
+            # For AppImage, portable, wheel - provide instructions
+            mandatory = self._dep_manager.get_dependencies_by_category(DependencyCategory.MANDATORY_SYSTEM)
+            instructions = []
+            for spec in mandatory:
+                instructions.append({
+                    "package": spec.name,
+                    "install_command": spec.install_command_apt,
+                    "manual": True
+                })
+            return False, [{
+                "error": "Not a Debian-based installation",
+                "distribution": self._dep_manager.distribution.value,
+                "manual_instructions": instructions
+            }]
+
+    def install_litellm(self, version: str = "1.49.0") -> tuple[bool, str]:
+        """Install LiteLLM in isolated virtual environment."""
+        return self._dep_manager.install_litellm(version)
+
+    def start_litellm_managed(self) -> tuple[bool, str]:
+        """Start ARRC-managed LiteLLM from venv."""
+        return self._dep_manager.start_litellm()
+
+    def stop_litellm_managed(self) -> bool:
+        """Stop ARRC-managed LiteLLM."""
+        return self._dep_manager.stop_litellm()
+
+    def start_redis_managed(self) -> tuple[bool, str]:
+        """Start ARRC-managed Redis."""
+        if self._config is None:
+            return False, "Configuration not loaded"
+        return self._dep_manager.start_redis(
+            self._config.redis.host, self._config.redis.port, self._config.redis.password
+        )
+
+    def stop_redis_managed(self) -> bool:
+        """Stop ARRC-managed Redis."""
+        return self._dep_manager.stop_redis()
+
+    def detect_existing_redis(self) -> dict[str, Any]:
+        """Detect existing Redis installation."""
+        return self._dep_manager.detect_existing_redis()
+
+    # ------------------------------------------------------------------
+    # First-Run Bootstrap (NEW)
+    # ------------------------------------------------------------------
+
+    def run_bootstrap(
+        self,
+        interactive: bool = True,
+        progress_callback: Optional[Callable[[str, int], None]] = None
+    ) -> None:
+        """Run the first-run bootstrap sequence in a background thread.
+
+        Emits bootstrap_progress and bootstrap_completed signals.
+        """
+        if self._bootstrap_thread is not None and self._bootstrap_thread.is_alive():
+            logger.warning("Bootstrap already running")
+            return
+
+        self._bootstrap_stop.clear()
+
+        def bootstrap_worker():
+            try:
+                def wrapped_callback(step: str, progress: float):
+                    if progress_callback:
+                        progress_callback(step, int(progress))
+                    self.bootstrap_progress.emit(step, int(progress))
+
+                success, report = self._dep_manager.run_first_bootstrap(
+                    progress_callback=wrapped_callback,
+                    interactive=interactive
+                )
+
+                self.bootstrap_completed.emit(success, report)
+
+            except Exception as exc:  # noqa: BLE001
+                logger.error(
+                    "Bootstrap failed",
+                    extra={"component": "runtime_supervisor", "error": str(exc)}
+                )
+                self.bootstrap_completed.emit(False, {"error": str(exc)})
+
+        self._bootstrap_thread = threading.Thread(
+            target=bootstrap_worker,
+            daemon=True,
+            name="arrc-bootstrap",
+        )
+        self._bootstrap_thread.start()
+
+    def cancel_bootstrap(self) -> None:
+        """Cancel a running bootstrap."""
+        self._bootstrap_stop.set()
+        if self._bootstrap_thread is not None:
+            self._bootstrap_thread.join(timeout=5.0)
+            self._bootstrap_thread = None
+
+    # ------------------------------------------------------------------
     # Shutdown
     # ------------------------------------------------------------------
 
@@ -470,6 +680,7 @@ class RuntimeSupervisor(QObject):
         Stops health monitoring and all owned services.
         """
         self.stop_health_monitoring()
+        self.cancel_bootstrap()
         self.stop_all()
         self.supervisor_stopped.emit()
 
@@ -555,10 +766,8 @@ class RuntimeSupervisor(QObject):
             return False
 
         # Wait for Redis to become available
-        import time as _time
-
         for _ in range(30):  # 15 seconds max
-            _time.sleep(0.5)
+            time.sleep(0.5)
             result = check_redis_health(config.host, config.port, timeout=2.0)
             if result.healthy:
                 return True
@@ -630,10 +839,8 @@ class RuntimeSupervisor(QObject):
             return False
 
         # Wait for LiteLLM to become available
-        import time as _time
-
         for _ in range(30):  # 15 seconds max
-            _time.sleep(0.5)
+            time.sleep(0.5)
             result = check_litellm_health(config.base_url, timeout=2.0)
             if result.healthy:
                 return True

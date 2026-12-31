@@ -6,6 +6,11 @@ safety assessments.
 
 Desktop does not execute replay directly — it submits authorized
 replay requests through ELRS service interfaces.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Tabbed sub-sections
+- Minimal card usage
 """
 
 from __future__ import annotations
@@ -18,37 +23,10 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QTabWidget, QVBoxLayo
 from arrc.desktop.adapters.elrs_adapter import ELRSAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    FONT_WEIGHT_BOLD,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.data_table import DataTable
 from arrc.desktop.widgets.components.filter_control import FilterControl
-from arrc.desktop.widgets.components.status_badge import StatusBadge
 
 
 class ExecutionHistoryView(QWidget):
@@ -77,12 +55,14 @@ class ExecutionHistoryView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Execution History")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Durable execution history — integrates with ELRS")
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
@@ -97,15 +77,15 @@ class ExecutionHistoryView(QWidget):
             QTabWidget::pane {{
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
                 background-color: {BG_CARD};
-                border-radius: 8px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             QTabBar::tab {{
-                background-color: #1E2A47;
+                background-color: {BG_HOVER};
                 color: {FG_TEXT_MUTED};
                 padding: {SPACE_SM_PX} {SPACE_MD_PX};
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                margin-right: 2px;
+                border-top-left-radius: {BORDER_RADIUS_SM};
+                border-top-right-radius: {BORDER_RADIUS_SM};
+                margin-right: {SPACE_XS_PX};
             }}
             QTabBar::tab:selected {{
                 background-color: {ACCENT_PRIMARY};
@@ -135,7 +115,9 @@ class ExecutionHistoryView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Execution Timelines")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         # Objective filter
@@ -167,7 +149,9 @@ class ExecutionHistoryView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Checkpoints")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         self._checkpoints_table = DataTable(
@@ -185,7 +169,9 @@ class ExecutionHistoryView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Replay Safety Assessment")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         desc = QLabel(
@@ -201,7 +187,9 @@ class ExecutionHistoryView(QWidget):
         op_row = QHBoxLayout()
         op_row.addWidget(QLabel("Operation Type:"))
         self._op_type_input = QLabel("")
-        self._op_type_input.setStyleSheet(f"color: {FG_TEXT}; font-family: monospace; font-size: {FONT_SIZE_SM};")
+        self._op_type_input.setStyleSheet(
+            f"color: {FG_TEXT}; font-family: monospace; font-size: {FONT_SIZE_SM};"
+        )
         op_row.addWidget(self._op_type_input)
         op_row.addStretch()
         layout.addLayout(op_row)

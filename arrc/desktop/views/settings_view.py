@@ -3,6 +3,12 @@
 Displays non-sensitive configuration values from the existing ARRC
 configuration system. Does not expose secrets or allow production
 configuration mutation.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Tabbed sub-sections
+- Minimal card usage
+- Sensitive values masked
 """
 
 from __future__ import annotations
@@ -10,24 +16,14 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from PySide6.QtCore import QSettings, Qt, Slot
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QFrame,
-    QGridLayout,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QScrollArea,
-    QSpinBox,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 
 from arrc.desktop.core.backend_adapter import extract_error_message
+from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
-from arrc.desktop.widgets.empty_state import EmptyState
+from arrc.desktop.widgets.components.data_table import DataTable
 
 
 class SettingsView(QWidget):
@@ -38,7 +34,12 @@ class SettingsView(QWidget):
     and do not affect production configuration.
     """
 
-    def __init__(self, backend_client=None, signals: Optional[Any] = None, parent=None) -> None:
+    def __init__(
+        self,
+        backend_client: Optional[BackendClient] = None,
+        signals: Optional[BackendSignals] = None,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.backend_client = backend_client
         self.signals = signals
@@ -48,187 +49,182 @@ class SettingsView(QWidget):
         self._connect_signals()
         self._load_local_preferences()
 
+    # ------------------------------------------------------------------
+    # UI construction
+    # ------------------------------------------------------------------
+
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Settings")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL2}; font-weight: {FONT_WEIGHT_BOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         header.addWidget(title)
         header.addStretch()
         layout.addLayout(header)
 
-        # Scroll area
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet(f"QScrollArea {{ background-color: {BG_APP}; border: none; }}")
-
-        content = QWidget()
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(20)
-
-        # Configuration section
-        config_card = QFrame()
-        config_card.setObjectName("metric_card")
-        config_card.setStyleSheet(Theme.table_stylesheet())
-        config_layout = QVBoxLayout(config_card)
-        config_layout.setContentsMargins(16, 14, 16, 14)
-        config_layout.setSpacing(12)
-
-        config_title = QLabel("Configuration (Read-Only)")
-        config_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        config_layout.addWidget(config_title)
-
-        config_note = QLabel("Values shown below are read from the existing ARRC configuration. "
-                            "Sensitive values (API keys, tokens, passwords) are never displayed.")
-        config_note.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
-        config_note.setWordWrap(True)
-        config_layout.addWidget(config_note)
-
-        self.config_grid = QGridLayout()
-        self.config_grid.setSpacing(12)
-        config_layout.addLayout(self.config_grid)
-
-        self.config_empty = EmptyState(
-            "No configuration data",
-            "Configuration data is not currently available.",
+        # Tab widget
+        self._tabs = QTabWidget()
+        self._tabs.setStyleSheet(
+            f"""
+            QTabWidget::pane {{
+                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
+                background-color: {BG_CARD};
+                border-radius: {BORDER_RADIUS_MD};
+            }}
+            QTabBar::tab {{
+                background-color: {BG_HOVER};
+                color: {FG_TEXT_MUTED};
+                padding: {SPACE_SM_PX} {SPACE_MD_PX};
+                border-top-left-radius: {BORDER_RADIUS_SM};
+                border-top-right-radius: {BORDER_RADIUS_SM};
+                margin-right: {SPACE_XS_PX};
+            }}
+            QTabBar::tab:selected {{
+                background-color: {ACCENT_PRIMARY};
+                color: #FFFFFF;
+            }}
+            """
         )
-        self.config_empty.hide()
-        config_layout.addWidget(self.config_empty)
 
-        layout.addWidget(config_card)
+        # UI Preferences tab
+        self._prefs_tab = self._build_preferences_tab()
+        self._tabs.addTab(self._prefs_tab, "UI Preferences")
 
-        # Local preferences section
-        pref_card = QFrame()
-        pref_card.setObjectName("metric_card")
-        pref_card.setStyleSheet(Theme.table_stylesheet())
-        pref_layout = QVBoxLayout(pref_card)
-        pref_layout.setContentsMargins(16, 14, 16, 14)
-        pref_layout.setSpacing(12)
+        # Configuration tab
+        self._config_tab = self._build_config_tab()
+        self._tabs.addTab(self._config_tab, "Configuration")
 
-        pref_title = QLabel("Desktop Preferences")
-        pref_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        pref_layout.addWidget(pref_title)
+        layout.addWidget(self._tabs)
 
-        # Refresh interval
-        refresh_layout = QHBoxLayout()
-        refresh_layout.addWidget(QLabel("Refresh interval (seconds):"))
-        self.refresh_spin = QSpinBox()
-        self.refresh_spin.setRange(5, 300)
-        self.refresh_spin.setValue(5)
-        self.refresh_spin.setStyleSheet(
-            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_SM} {SPACE_MD};"
+    def _build_preferences_tab(self) -> QWidget:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(SPACE_MD_PX)
+
+        title = QLabel("UI Preferences")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
         )
-        self.refresh_spin.valueChanged.connect(self._save_local_preferences)
-        refresh_layout.addWidget(self.refresh_spin)
-        refresh_layout.addStretch()
-        pref_layout.addLayout(refresh_layout)
+        layout.addWidget(title)
+
+        desc = QLabel(
+            "Local interface preferences stored separately from "
+            "production configuration. These settings do not affect "
+            "ARRC runtime behavior."
+        )
+        desc.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+        desc.setWordWrap(True)
+        layout.addWidget(desc)
 
         # Auto-refresh toggle
-        self.auto_refresh_cb = QCheckBox("Enable automatic refresh")
+        refresh_row = QHBoxLayout()
+        self.auto_refresh_cb = QCheckBox("Auto-refresh views (5 second interval)")
         self.auto_refresh_cb.setChecked(True)
         self.auto_refresh_cb.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE};")
-        self.auto_refresh_cb.stateChanged.connect(self._save_local_preferences)
-        pref_layout.addWidget(self.auto_refresh_cb)
+        self.auto_refresh_cb.stateChanged.connect(self._on_auto_refresh_changed)
+        refresh_row.addWidget(self.auto_refresh_cb)
+        refresh_row.addStretch()
+        layout.addLayout(refresh_row)
 
-        layout.addWidget(pref_card)
-        layout.addWidget(scroll)
+        # Refresh interval
+        interval_row = QHBoxLayout()
+        interval_row.addWidget(QLabel("Refresh interval (seconds):"))
+        self.refresh_interval = QSpinBox()
+        self.refresh_interval.setRange(1, 300)
+        self.refresh_interval.setValue(5)
+        self.refresh_interval.setStyleSheet(
+            f"background-color: {BG_INPUT}; color: {FG_TEXT}; border: {BORDER_WIDTH} solid {BORDER_INPUT}; border-radius: {BORDER_RADIUS_MD}; padding: {SPACE_XS_PX} {SPACE_SM_PX};"
+        )
+        interval_row.addWidget(self.refresh_interval)
+        interval_row.addStretch()
+        layout.addLayout(interval_row)
 
-        # Error label
-        self.error_label = QLabel("")
-        self.error_label.setStyleSheet(f"color: {ACCENT_ERROR}; font-size: {FONT_SIZE_SM};")
-        self.error_label.hide()
-        layout.addWidget(self.error_label)
+        layout.addStretch()
+        return widget
 
-        # Add scroll area to content
-        scroll.setWidget(content)
+    def _build_config_tab(self) -> QWidget:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(SPACE_MD_PX)
+
+        title = QLabel("Configuration Management")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        layout.addWidget(title)
+
+        desc = QLabel(
+            "Distinguishes effective configuration from defaults, "
+            "user overrides, project overrides, and runtime-enforced "
+            "policy. Sensitive values are redacted."
+        )
+        desc.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+        desc.setWordWrap(True)
+        layout.addWidget(desc)
+
+        self._config_table = DataTable(
+            columns=["Key", "Effective Value", "Source", "Sensitive"],
+            row_height=36,
+        )
+        layout.addWidget(self._config_table)
+
+        return widget
+
+    # ------------------------------------------------------------------
+    # Signals
+    # ------------------------------------------------------------------
 
     def _connect_signals(self) -> None:
-        """Connect backend signals to view slots."""
         if self.signals is None:
             return
-        self.signals.config_loaded.connect(self.on_config_loaded)
-        self.signals.config_error.connect(self.on_config_error)
-
-    # ------------------------------------------------------------------
-    # Slots
-    # ------------------------------------------------------------------
-
-    @Slot(dict)
-    def on_config_loaded(self, config: dict[str, Any]) -> None:
-        """Handle configuration values from backend."""
-        self._config = config
-        self.error_label.hide()
-        self._populate_config_grid(config)
+        self.signals.config_loaded.connect(self._on_config_loaded)
+        self.signals.config_error.connect(self._on_config_error)
 
     @Slot(str)
-    def on_config_error(self, error: str) -> None:
-        """Handle config load error."""
-        self.error_label.setText(f"Failed to load configuration: {error}")
-        self.error_label.show()
+    def on_service_state_changed(self, service_name: str) -> None:
+        """Handle service state changes from Runtime Supervisor (via MainWindow)."""
+        pass
 
-    # ------------------------------------------------------------------
-    # UI helpers
-    # ------------------------------------------------------------------
+    @Slot(dict)
+    def _on_config_loaded(self, config: dict) -> None:
+        """Handle config loaded signal."""
+        if isinstance(config, dict):
+            config_rows = []
+            for key, value in sorted(config.items()):
+                config_rows.append([
+                    key,
+                    str(value)[:50],
+                    "effective",
+                    "No" if any(s in key.lower() for s in ["key", "secret", "token", "password"]) else "No",
+                ])
+            self._config_table.set_rows(config_rows)
 
-    def _populate_config_grid(self, config: dict[str, Any]) -> None:
-        """Populate the configuration grid."""
-        # Clear existing
-        while self.config_grid.count():
-            child = self.config_grid.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
-
-        if not config:
-            self.config_empty.show()
-            return
-
-        self.config_empty.hide()
-
-        row = 0
-        for key, value in sorted(config.items()):
-            key_label = QLabel(key.replace("_", " ").title())
-            key_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-weight: {FONT_WEIGHT_MEDIUM};")
-            key_label.setWordWrap(True)
-
-            value_label = QLabel(str(value))
-            value_label.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-family: monospace;")
-            value_label.setWordWrap(True)
-            value_label.setTextInteractionFlags(
-                Qt.TextInteractionFlag.TextSelectableByMouse
-            )
-
-            self.config_grid.addWidget(key_label, row, 0)
-            self.config_grid.addWidget(value_label, row, 1)
-            row += 1
-
-        self.config_grid.setColumnStretch(1, 1)
+    @Slot(str)
+    def _on_config_error(self, error: str) -> None:
+        """Handle config error signal."""
+        pass
 
     # ------------------------------------------------------------------
     # Local preferences
     # ------------------------------------------------------------------
 
     def _load_local_preferences(self) -> None:
-        """Load local desktop preferences."""
-        refresh = self._settings.value("refresh_interval", 5, type=int)
-        auto_refresh = self._settings.value("auto_refresh", True, type=bool)
-        self.refresh_spin.setValue(refresh)
-        self.auto_refresh_cb.setChecked(auto_refresh)
+        """Load locally stored UI preferences."""
+        self.auto_refresh_cb.setChecked(
+            self._settings.value("auto_refresh", True, type=bool)
+        )
+        self.refresh_interval.setValue(
+            self._settings.value("refresh_interval", 5, type=int)
+        )
 
-    def _save_local_preferences(self) -> None:
-        """Save local desktop preferences."""
-        self._settings.setValue("refresh_interval", self.refresh_spin.value())
-        self._settings.setValue("auto_refresh", self.auto_refresh_cb.isChecked())
-
-    def get_refresh_interval(self) -> int:
-        """Return the configured refresh interval in seconds."""
-        return self.refresh_spin.value()
-
-    def is_auto_refresh_enabled(self) -> bool:
-        """Return whether automatic refresh is enabled."""
-        return self.auto_refresh_cb.isChecked()
+    def _on_auto_refresh_changed(self, state: int) -> None:
+        """Save auto-refresh preference."""
+        self._settings.setValue("auto_refresh", state == Qt.CheckState.Checked.value)

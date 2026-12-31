@@ -6,9 +6,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
-from arrc.desktop.styles.tokens import STATUS_CONNECTED, STATUS_ERROR
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 
+from arrc.desktop.styles.design_tokens import STATUS_CONNECTED, STATUS_ERROR
 
 class StatusIndicator(QWidget):
     """Displays backend connection status with colored indicator."""

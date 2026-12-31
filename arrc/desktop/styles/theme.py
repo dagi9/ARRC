@@ -38,7 +38,6 @@ from arrc.desktop.styles.tokens import (
     FONT_SIZE_MD,
     FONT_SIZE_SM,
     FONT_SIZE_XL,
-    FONT_SIZE_XL2,
     FONT_SIZE_XS,
     FONT_WEIGHT_BOLD,
     FONT_WEIGHT_MEDIUM,
@@ -264,7 +263,7 @@ class Theme:
 
         QLabel#metric_value {{
             color: {FG_TEXT};
-            font-size: {FONT_SIZE_XL2};
+            font-size: {FONT_SIZE_LG};
             font-weight: {FONT_WEIGHT_BOLD};
         }}
 

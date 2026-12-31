@@ -1,15 +1,14 @@
 """Desktop application wrapper for ARRC Desktop Command Center.
 
 Manages the QApplication lifecycle, Runtime Supervisor, backend client,
-setup wizard, and main window creation. Ensures services are started in
-dependency order and shut down cleanly.
+setup wizard, and main window creation.
 
 Startup order:
-    1. Runtime Supervisor initializes (detects services)
-    2. Runtime Supervisor starts Redis, LiteLLM, ARRC Backend, MCP
-    3. Backend Client connects to the running orchestrator
-    4. First-run Setup Wizard (if not already completed)
-    5. Main window is created and shown
+    1. Create QApplication and MainWindow immediately
+    2. Show the main window so UI is responsive right away
+    3. Initialize Runtime Supervisor and start services in background
+    4. Create BackendClient and connect to orchestrator
+    5. Run setup wizard if needed (non-blocking after window is shown)
 
 Shutdown order (reverse):
     1. Main window closes
@@ -20,8 +19,9 @@ Shutdown order (reverse):
 from __future__ import annotations
 
 import sys
-from typing import Optional
+from typing import Any, Optional
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from arrc.desktop.core.backend_client import BackendClient
@@ -37,8 +37,8 @@ class DesktopApplication:
     """ARRC Desktop Command Center application.
 
     Coordinates QApplication, Runtime Supervisor, backend client,
-    setup wizard, and main window. Ensures services are started in
-    dependency order and shut down cleanly.
+    setup wizard, and main window. The UI is shown immediately so the
+    user is never left waiting on backend initialization.
     """
 
     def __init__(self) -> None:
@@ -52,8 +52,8 @@ class DesktopApplication:
         self._setup_state: Optional[Any] = None
 
     def initialize(self) -> bool:
-        """Initialize the application, runtime supervisor, backend,
-        setup wizard, and main window.
+        """Create the QApplication and MainWindow, show them immediately,
+        then schedule backend initialization.
 
         Returns True on success, False on failure.
         """
@@ -61,6 +61,34 @@ class DesktopApplication:
             self.app = create_application()
             self.signals = BackendSignals()
 
+            # Create the main window with a backend client placeholder
+            # (will be wired up after backend initialization)
+            self.window = MainWindow(
+                backend_client=None,
+                signals=self.signals,
+                runtime_supervisor=None,
+            )
+
+            # Show the window before doing any backend work
+            self.window.show()
+
+            # Schedule backend initialization after the event loop starts
+            QTimer.singleShot(100, self._initialize_backend)
+
+            self._initialized = True
+            return True
+
+        except Exception as exc:  # noqa: BLE001
+            print(f"Desktop application initialization failed: {exc}", file=sys.stderr)
+            return False
+
+    def _initialize_backend(self) -> None:
+        """Initialize backend services after the UI is already shown.
+
+        Runs on the GUI thread via QTimer, so the window is responsive
+        while services start up.
+        """
+        try:
             # Create and initialize Runtime Supervisor
             self.runtime_supervisor = RuntimeSupervisor()
             self.runtime_supervisor.initialize()
@@ -74,14 +102,17 @@ class DesktopApplication:
 
             # Create backend client (connects to the now-running orchestrator)
             self.backend_client = BackendClient(signals=self.signals)
-            backend_ok = self.backend_client.initialize()
+            self.backend_client.initialize()
 
-            # Create main window
-            self.window = MainWindow(
-                backend_client=self.backend_client,
-                signals=self.signals,
-                runtime_supervisor=self.runtime_supervisor,
-            )
+            # Wire the backend client into all existing views
+            if self.window is not None:
+                for view in self.window._views.values():
+                    view.backend_client = self.backend_client
+                    view.runtime_supervisor = self.runtime_supervisor
+                    try:
+                        view._refresh_data()
+                    except Exception:
+                        pass
 
             # Check if setup wizard needs to run
             state = build_setup_state()
@@ -92,24 +123,22 @@ class DesktopApplication:
                     runtime_supervisor=self.runtime_supervisor,
                     parent=self.window,
                 )
-                result = wizard.exec()
-                if result == SetupWizard.DialogCode.Rejected:
-                    # User cancelled setup; still show main window
-                    # but mark as not fully configured
-                    self._setup_complete = False
-                else:
-                    # Setup completed
-                    self._setup_state = wizard.get_setup_state()
-                    self._setup_complete = wizard.is_complete()
+                wizard.setup_completed.connect(self._on_setup_completed)
+                wizard.show()
             else:
                 self._setup_complete = True
 
-            self._initialized = True
-            return True
-
         except Exception as exc:  # noqa: BLE001
-            print(f"Desktop application initialization failed: {exc}", file=sys.stderr)
-            return False
+            print(f"Backend initialization failed: {exc}", file=sys.stderr)
+
+    def _on_setup_completed(self, success: bool) -> None:
+        """Handle setup wizard completion."""
+        if success:
+            wizard = self.sender()
+            self._setup_state = wizard.get_setup_state()
+            self._setup_complete = True
+        else:
+            self._setup_complete = False
 
     def _connect_supervisor_signals(self) -> None:
         """Connect Runtime Supervisor signals to UI updates."""
@@ -131,17 +160,16 @@ class DesktopApplication:
 
     def _on_service_state_changed(self, service_name: str) -> None:
         """Handle service state change from Runtime Supervisor."""
-        # Emit through backend signals so UI can react
         if self.signals:
             self.signals.connection_state_changed.emit(service_name)
 
     def _on_service_healthy(self, service_name: str) -> None:
         """Handle service becoming healthy."""
-        pass  # UI can subscribe to this
+        pass
 
     def _on_service_unhealthy(self, service_name: str) -> None:
         """Handle service becoming unhealthy."""
-        pass  # UI can subscribe to this
+        pass
 
     def _on_supervisor_error(self, error_msg: str) -> None:
         """Handle supervisor error."""

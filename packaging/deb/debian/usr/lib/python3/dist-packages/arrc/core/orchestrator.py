@@ -420,23 +420,16 @@ class Orchestrator:
         from arrc.cefs.remediation import RemediationManager
 
         self._cefs_store = CEFStore(self.db)
-        self._cefs_event_emitter = CEFEventEmitter(store=self._cefs_store)
+        self._cefs_event_emitter = CEFEventEmitter(event_recorder=self._cefs_store)
         self._cefs_verification_executor = VerificationExecutor(
-            db=self.db,
+            actis_tool_registry=None,
+            bash_executor=self._bash_executor,
             workspace_root=_DEFAULT_WORKSPACE_ROOT,
-            mcp_client=self._modular_mcp,
         )
-        self._cefs_quality_gate_manager = QualityGateManager(db=self.db)
-        self._cefs_plan_manager = VerificationPlanManager(store=self._cefs_store)
-        self._cefs_feedback_loop = EngineeringFeedbackLoop(
-            store=self._cefs_store,
-            event_emitter=self._cefs_event_emitter,
-            communication_service=self._communication_service,
-        )
-        self._cefs_remediation_manager = RemediationManager(
-            store=self._cefs_store,
-            event_emitter=self._cefs_event_emitter,
-        )
+        self._cefs_quality_gate_manager = QualityGateManager()
+        self._cefs_plan_manager = VerificationPlanManager()
+        self._cefs_feedback_loop = EngineeringFeedbackLoop()
+        self._cefs_remediation_manager = RemediationManager()
         self._cefs_adapter = CEFOrchestratorAdapter(
             orchestrator=self,
             store=self._cefs_store,

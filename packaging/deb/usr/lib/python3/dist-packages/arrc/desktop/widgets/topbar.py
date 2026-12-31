@@ -1,4 +1,11 @@
-"""Top bar widget with page title, connection status, and actions."""
+"""Top bar widget with page title, connection status, and actions.
+
+Linear-inspired:
+- Compact height (48px)
+- Clean typography
+- Subtle connection status indicator
+- Minimal action buttons
+"""
 
 from __future__ import annotations
 
@@ -6,7 +13,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.widgets.status_indicator import StatusIndicator
 
 
@@ -20,7 +27,7 @@ class TopBar(QWidget):
         super().__init__(parent)
         self.setObjectName("topbar")
         self.setStyleSheet(Theme.topbar_stylesheet())
-        self.setFixedHeight(56)
+        self.setFixedHeight(48)
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -31,7 +38,9 @@ class TopBar(QWidget):
         # Page title
         self._title = QLabel("Command Center")
         self._title.setObjectName("page_title")
-        self._title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        self._title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
 
         layout.addWidget(self._title)
         layout.addStretch()

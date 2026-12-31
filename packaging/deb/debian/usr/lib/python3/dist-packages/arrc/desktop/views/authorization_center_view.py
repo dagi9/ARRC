@@ -14,6 +14,11 @@ Every request explains:
 - Whether the action is reversible
 
 A missing response is NOT treated as approval.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Minimal card usage
+- Restrained warning colors (not bright yellow)
 """
 
 from __future__ import annotations
@@ -25,32 +30,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLay
 
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_PRIMARY,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    FONT_WEIGHT_BOLD,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.data_table import DataTable
 
@@ -68,6 +48,7 @@ class AuthorizationCenterView(QWidget):
         self.backend_client = backend_client
         self.signals = signals
 
+        self._pending_requests: list[dict] = []
         self._setup_ui()
         self._connect_signals()
         self._start_refresh()
@@ -79,12 +60,14 @@ class AuthorizationCenterView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Authorization Center")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Human authorization for consequential actions")
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
@@ -92,15 +75,15 @@ class AuthorizationCenterView(QWidget):
         layout.addLayout(header)
         layout.addWidget(subtitle)
 
-        # Notice
+        # Notice (warning card)
         notice = QFrame()
         notice.setObjectName("notice")
         notice.setStyleSheet(
             f"""
             QFrame#notice {{
-                background-color: #1E2A47;
+                background-color: {BG_HOVER};
                 border: {BORDER_WIDTH} solid {ACCENT_WARNING};
-                border-radius: 8px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -109,7 +92,9 @@ class AuthorizationCenterView(QWidget):
         notice_layout.setSpacing(SPACE_SM_PX)
 
         notice_title = QLabel("Authorization Policy")
-        notice_title.setStyleSheet(f"color: {ACCENT_WARNING}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        notice_title.setStyleSheet(
+            f"color: {ACCENT_WARNING}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         notice_layout.addWidget(notice_title)
 
         notice_text = QLabel(
@@ -123,7 +108,7 @@ class AuthorizationCenterView(QWidget):
 
         layout.addWidget(notice)
 
-        # Pending requests
+        # Pending authorization requests (single card)
         requests_card = QFrame()
         requests_card.setObjectName("requests_card")
         requests_card.setStyleSheet(
@@ -131,7 +116,7 @@ class AuthorizationCenterView(QWidget):
             QFrame#requests_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -140,7 +125,9 @@ class AuthorizationCenterView(QWidget):
         req_layout.setSpacing(SPACE_MD_PX)
 
         req_title = QLabel("Pending Authorization Requests")
-        req_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        req_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         req_layout.addWidget(req_title)
 
         self._requests_table = DataTable(
@@ -149,7 +136,7 @@ class AuthorizationCenterView(QWidget):
         )
         req_layout.addWidget(self._requests_table)
 
-        # Action buttons
+        # Action buttons (compact row, no card)
         btn_row = QHBoxLayout()
         self._approve_btn = QPushButton("Approve Selected")
         self._approve_btn.setEnabled(False)
@@ -167,7 +154,7 @@ class AuthorizationCenterView(QWidget):
 
         layout.addWidget(requests_card)
 
-        # Authorization history
+        # Authorization history (compact card)
         history_card = QFrame()
         history_card.setObjectName("history_card")
         history_card.setStyleSheet(
@@ -175,7 +162,7 @@ class AuthorizationCenterView(QWidget):
             QFrame#history_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -184,7 +171,9 @@ class AuthorizationCenterView(QWidget):
         hist_layout.setSpacing(SPACE_MD_PX)
 
         hist_title = QLabel("Authorization History")
-        hist_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        hist_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         hist_layout.addWidget(hist_title)
 
         self._history_table = DataTable(
@@ -202,6 +191,10 @@ class AuthorizationCenterView(QWidget):
     def _connect_signals(self) -> None:
         if self.signals is None:
             return
+        self.signals.authorization_requests_loaded.connect(self.on_authorization_requests_loaded)
+        self.signals.authorization_requests_error.connect(self.on_authorization_requests_error)
+        self.signals.audit_loaded.connect(self.on_authorization_history_loaded)
+        self.signals.audit_error.connect(self.on_authorization_history_error)
 
     # ------------------------------------------------------------------
     # Refresh
@@ -217,45 +210,53 @@ class AuthorizationCenterView(QWidget):
         if self.backend_client is None:
             return
 
-        # Fetch pending authorization requests
-        try:
-            requests = self.backend_client.get_authorization_requests()
-            if isinstance(requests, list):
-                rows = []
-                for req in requests:
-                    rows.append([
-                        str(req.get("request_id", ""))[:8] + "...",
-                        str(req.get("action", "unknown")),
-                        str(req.get("subsystem", "unknown")),
-                        str(req.get("objective_id", ""))[:8] + "...",
-                        ", ".join(req.get("resources_affected", []))[:40],
-                        str(req.get("status", "pending")),
-                    ])
-                self._requests_table.set_rows(rows)
+        # Trigger full backend refresh - auth requests and history arrive via signals
+        self.backend_client.refresh()
 
-                # Enable/disable action buttons
-                has_selection = len(rows) > 0
-                self._approve_btn.setEnabled(has_selection)
-                self._reject_btn.setEnabled(has_selection)
-        except Exception:
-            pass
+    @Slot(list)
+    def on_authorization_requests_loaded(self, requests: list) -> None:
+        """Handle pending authorization requests from backend."""
+        self._pending_requests = list(requests)
+        rows = []
+        for req in requests:
+            rows.append([
+                str(req.get("request_id", ""))[:8] + "...",
+                str(req.get("action", "unknown")),
+                str(req.get("subsystem", "unknown")),
+                str(req.get("objective_id", ""))[:8] + "...",
+                ", ".join(req.get("resources_affected", []))[:40],
+                str(req.get("status", "pending")),
+            ])
+        self._requests_table.set_rows(rows)
 
-        # Fetch authorization history
-        try:
-            history = self.backend_client.get_authorization_history()
-            if isinstance(history, list):
-                rows = []
-                for h in history:
-                    rows.append([
-                        str(h.get("request_id", ""))[:8] + "...",
-                        str(h.get("action", "unknown")),
-                        str(h.get("decision", "unknown")),
-                        str(h.get("decided_by", "unknown")),
-                        str(h.get("timestamp", ""))[:16],
-                    ])
-                self._history_table.set_rows(rows)
-        except Exception:
-            pass
+        # Enable/disable action buttons
+        has_selection = len(rows) > 0
+        self._approve_btn.setEnabled(has_selection)
+        self._reject_btn.setEnabled(has_selection)
+
+    @Slot(str)
+    def on_authorization_requests_error(self, error: str) -> None:
+        """Handle authorization requests load error."""
+        pass
+
+    @Slot(list)
+    def on_authorization_history_loaded(self, history: list) -> None:
+        """Handle authorization history from backend."""
+        rows = []
+        for h in history:
+            rows.append([
+                str(h.get("request_id", ""))[:8] + "...",
+                str(h.get("action", "unknown")),
+                str(h.get("decision", "unknown")),
+                str(h.get("decided_by", "unknown")),
+                str(h.get("timestamp", ""))[:16],
+            ])
+        self._history_table.set_rows(rows)
+
+    @Slot(str)
+    def on_authorization_history_error(self, error: str) -> None:
+        """Handle authorization history load error."""
+        pass
 
     # ------------------------------------------------------------------
     # Actions
@@ -267,17 +268,11 @@ class AuthorizationCenterView(QWidget):
             return
 
         request_id_prefix = selected[0]
-        # Find the full request ID
-        # In a real implementation, we'd track the full ID alongside
-        try:
-            requests = self.backend_client.get_authorization_requests()
-            for req in requests:
-                rid = str(req.get("request_id", ""))
-                if rid.startswith(request_id_prefix):
-                    self.backend_client.approve_authorization(rid)
-                    break
-        except Exception:
-            pass
+        for req in self._pending_requests:
+            rid = str(req.get("request_id", ""))
+            if rid.startswith(request_id_prefix):
+                self.backend_client.approve_authorization(rid)
+                break
 
         self._refresh_data()
 
@@ -287,14 +282,10 @@ class AuthorizationCenterView(QWidget):
             return
 
         request_id_prefix = selected[0]
-        try:
-            requests = self.backend_client.get_authorization_requests()
-            for req in requests:
-                rid = str(req.get("request_id", ""))
-                if rid.startswith(request_id_prefix):
-                    self.backend_client.reject_authorization(rid)
-                    break
-        except Exception:
-            pass
+        for req in self._pending_requests:
+            rid = str(req.get("request_id", ""))
+            if rid.startswith(request_id_prefix):
+                self.backend_client.reject_authorization(rid)
+                break
 
         self._refresh_data()

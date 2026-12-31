@@ -26,7 +26,6 @@ from typing import Optional
 from PySide6.QtCore import QTimer, Slot
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QVBoxLayout,
@@ -41,7 +40,6 @@ from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.activity_feed import ActivityFeed
 from arrc.desktop.widgets.components.filter_control import FilterControl
 from arrc.desktop.widgets.components.status_badge import StatusBadge
-from arrc.desktop.widgets.metric_card import MetricCard
 
 
 class OverviewView(QWidget):
@@ -68,7 +66,7 @@ class OverviewView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
@@ -134,9 +132,9 @@ class OverviewView(QWidget):
 
         mid_row.addWidget(objectives_card, stretch=2)
 
-        # Resource monitoring (compact row, not a card)
+        # Resource metrics row (compact metric strips, not cards)
         resources_row = QHBoxLayout()
-        resources_row.setSpacing(SPACE_MD_PX)
+        resources_row.setSpacing(SPACE_SM_PX)
 
         res_title = QLabel("Resource Monitoring")
         res_title.setStyleSheet(
@@ -144,10 +142,10 @@ class OverviewView(QWidget):
         )
         resources_row.addWidget(res_title)
 
-        self._cpu_metric = MetricCard("CPU", "-", "System")
-        self._ram_metric = MetricCard("RAM", "-", "Memory")
-        self._agents_metric = MetricCard("Agents", "0", "of 7 max")
-        self._inference_metric = MetricCard("Inference", "0", "LiteLLM")
+        self._cpu_metric = self._metric_item("CPU", "-", ACCENT_PRIMARY)
+        self._ram_metric = self._metric_item("RAM", "-", ACCENT_SUCCESS)
+        self._agents_metric = self._metric_item("Agents", "0", ACCENT_INFO)
+        self._inference_metric = self._metric_item("Inference", "0", ACCENT_WARNING)
 
         resources_row.addWidget(self._cpu_metric)
         resources_row.addWidget(self._ram_metric)
@@ -224,6 +222,27 @@ class OverviewView(QWidget):
         )
         self._empty_state_label.hide()
         layout.addWidget(self._empty_state_label)
+
+    def _metric_item(self, label: str, value: str, color: str) -> QWidget:
+        """Create a compact metric item."""
+        widget = QWidget()
+        widget_layout = QVBoxLayout(widget)
+        widget_layout.setContentsMargins(0, 0, 0, 0)
+        widget_layout.setSpacing(SPACE_XS_PX)
+
+        lab = QLabel(label)
+        lab.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_XS}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
+        widget_layout.addWidget(lab)
+
+        val = QLabel(value)
+        val.setStyleSheet(f"color: {color}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};")
+        val.setObjectName("metric_value")
+        widget_layout.addWidget(val)
+
+        widget._value_label = val  # type: ignore[attr-defined]
+        return widget
 
     def _status_item(self, label: str, status: str) -> QWidget:
         """Create a compact status indicator item."""
@@ -393,10 +412,10 @@ class OverviewView(QWidget):
         active_agents = resources.get("active_agents", 0)
         inference = resources.get("inference_requests", 0)
 
-        self._cpu_metric.set_value(f"{cpu:.0f}%" if isinstance(cpu, (int, float)) else str(cpu))
-        self._ram_metric.set_value(f"{ram:.0f}%" if isinstance(ram, (int, float)) else str(ram))
-        self._agents_metric.set_value(str(active_agents))
-        self._inference_metric.set_value(str(inference))
+        self._cpu_metric._value_label.setText(f"{cpu:.0f}%" if isinstance(cpu, (int, float)) else str(cpu))  # type: ignore[attr-defined]
+        self._ram_metric._value_label.setText(f"{ram:.0f}%" if isinstance(ram, (int, float)) else str(ram))  # type: ignore[attr-defined]
+        self._agents_metric._value_label.setText(str(active_agents))  # type: ignore[attr-defined]
+        self._inference_metric._value_label.setText(str(inference))  # type: ignore[attr-defined]
 
     def _update_status_badge(self, label: str, status: str) -> None:
         """Update a status badge by label name."""

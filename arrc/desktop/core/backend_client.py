@@ -157,8 +157,31 @@ class BackendClient(QObject):
             self._loop_thread.start()
         return self._loop
 
-    def _run_coro(self, coro) -> Any:
-        """Run a coroutine on the background loop and return its result."""
+    def _run_coro(self, coro, callback=None) -> None:
+        """Run a coroutine on the background loop asynchronously.
+        
+        If callback is provided, it will be called with (result, error) when
+        the coroutine completes. If no callback is provided, the coroutine
+        runs fire-and-forget.
+        """
+        loop = self._ensure_loop()
+        future = asyncio.run_coroutine_threadsafe(coro, self._loop)
+        
+        if callback is not None:
+            def done_callback(fut):
+                try:
+                    result = fut.result()
+                    callback(result, None)
+                except Exception as exc:
+                    callback(None, exc)
+            future.add_done_callback(done_callback)
+
+    def _run_coro_sync(self, coro) -> Any:
+        """Run a coroutine on the background loop and return its result.
+        
+        Blocks the calling thread until the coroutine completes.
+        Use for operations that need to return a result to the caller.
+        """
         loop = self._ensure_loop()
         future = asyncio.run_coroutine_threadsafe(coro, loop)
         return future.result(timeout=30.0)
@@ -181,14 +204,23 @@ class BackendClient(QObject):
 
         self.signals.refresh_started.emit()
 
+        def _on_refresh_done(result, error):
+            with self._refresh_lock:
+                self._refreshing = False
+            self.signals.refresh_completed.emit()
+            if error:
+                error_msg = extract_error_message(error)
+                logger.error("Desktop backend refresh failed",
+                             extra={"component": "desktop_backend_client", "error": error_msg})
+                self.signals.connection_error.emit(error_msg)
+
         try:
-            self._run_coro(self._refresh_all())
+            self._run_coro(self._refresh_all(), callback=_on_refresh_done)
         except Exception as exc:  # noqa: BLE001
             error_msg = extract_error_message(exc)
             logger.error("Desktop backend refresh failed",
                          extra={"component": "desktop_backend_client", "error": error_msg})
             self.signals.connection_error.emit(error_msg)
-        finally:
             with self._refresh_lock:
                 self._refreshing = False
             self.signals.refresh_completed.emit()
@@ -623,7 +655,7 @@ class BackendClient(QObject):
             self._mutating = True
 
         try:
-            result = self._run_coro(self._spawn_agent_coro(agent_id, role, model))
+            result = self._run_coro_sync(self._spawn_agent_coro(agent_id, role, model))
             self.signals.agent_spawned.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.agent_spawn_error.emit(extract_error_message(exc))
@@ -671,7 +703,7 @@ class BackendClient(QObject):
             self._mutating = True
 
         try:
-            result = self._run_coro(self._stop_agent_coro(agent_id))
+            result = self._run_coro_sync(self._stop_agent_coro(agent_id))
             self.signals.agent_stopped.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.agent_stop_error.emit(extract_error_message(exc))
@@ -714,7 +746,7 @@ class BackendClient(QObject):
             self._mutating = True
 
         try:
-            result = self._run_coro(
+            result = self._run_coro_sync(
                 self._create_task_coro(
                     title=title,
                     description=description,
@@ -770,7 +802,7 @@ class BackendClient(QObject):
     def get_agent_detail(self, agent_id: str) -> None:
         """Fetch detail for a single agent (on-demand)."""
         try:
-            result = self._run_coro(self._get_agent_detail(agent_id))
+            result = self._run_coro_sync(self._get_agent_detail(agent_id))
             self.signals.agent_detail_loaded.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.agent_detail_error.emit(extract_error_message(exc))
@@ -778,7 +810,7 @@ class BackendClient(QObject):
     def get_task_detail(self, task_id: str) -> None:
         """Fetch detail for a single task (on-demand)."""
         try:
-            result = self._run_coro(self._get_task_detail(task_id))
+            result = self._run_coro_sync(self._get_task_detail(task_id))
             self.signals.task_detail_loaded.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.task_detail_error.emit(extract_error_message(exc))
@@ -786,7 +818,7 @@ class BackendClient(QObject):
     def get_metrics(self) -> None:
         """Fetch observability metrics (on-demand)."""
         try:
-            result = self._run_coro(self._get_metrics())
+            result = self._run_coro_sync(self._get_metrics())
             self.signals.metrics_loaded.emit(adapt_metrics(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.metrics_error.emit(extract_error_message(exc))
@@ -794,7 +826,7 @@ class BackendClient(QObject):
     def get_task_history(self, task_id: str) -> None:
         """Fetch the full lifecycle event history for a task (on-demand)."""
         try:
-            result = self._run_coro(self._get_task_history(task_id))
+            result = self._run_coro_sync(self._get_task_history(task_id))
             self.signals.task_history_loaded.emit(adapt_task_events(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.task_history_error.emit(extract_error_message(exc))
@@ -806,7 +838,7 @@ class BackendClient(QObject):
     def get_system_health(self) -> None:
         """Fetch overall system health from the backend overview."""
         try:
-            result = self._run_coro(self._get_overview())
+            result = self._run_coro_sync(self._get_overview())
             self.signals.overview_loaded.emit(adapt_overview(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.overview_error.emit(extract_error_message(exc))
@@ -814,7 +846,7 @@ class BackendClient(QObject):
     def list_objectives(self) -> None:
         """Fetch active objectives from the backend overview."""
         try:
-            result = self._run_coro(self._get_overview())
+            result = self._run_coro_sync(self._get_overview())
             self.signals.overview_loaded.emit(adapt_overview(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.overview_error.emit(extract_error_message(exc))
@@ -822,7 +854,7 @@ class BackendClient(QObject):
     def get_resources(self) -> None:
         """Fetch current resource state (public wrapper)."""
         try:
-            result = self._run_coro(self._get_resources())
+            result = self._run_coro_sync(self._get_resources())
             self.signals.resources_loaded.emit(adapt_resources(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.resources_error.emit(extract_error_message(exc))
@@ -872,7 +904,7 @@ class BackendClient(QObject):
     def get_authorization_requests(self) -> None:
         """Fetch pending authorization requests (public wrapper)."""
         try:
-            result = self._run_coro(self._get_authorization_requests())
+            result = self._run_coro_sync(self._get_authorization_requests())
             self.signals.authorization_requests_loaded.emit(
                 adapt_authorization_requests(result)
             )
@@ -884,7 +916,7 @@ class BackendClient(QObject):
     def get_authorization_history(self) -> None:
         """Fetch authorization history from audit events."""
         try:
-            result = self._run_coro(self._get_audit_events())
+            result = self._run_coro_sync(self._get_audit_events())
             self.signals.audit_loaded.emit(adapt_audit_events(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.audit_error.emit(extract_error_message(exc))
@@ -892,7 +924,7 @@ class BackendClient(QObject):
     def list_models(self) -> None:
         """List available models from config (public wrapper)."""
         try:
-            result = self._run_coro(self._get_config())
+            result = self._run_coro_sync(self._get_config())
             self.signals.config_loaded.emit(adapt_config_values(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.config_error.emit(extract_error_message(exc))

@@ -25,11 +25,19 @@ from typing import Any, Optional
 
 from PySide6.QtCore import QObject
 
-from arrc.core.agent_registry import AgentRegistry, AgentRole
+from arrc.core.agent_registry import AgentRegistry, AgentRole, AgentStatus
 from arrc.core.config import ARRCConfig, load_config
 from arrc.core.logging import logger
 from arrc.core.orchestrator import Orchestrator, TaskPriority, TaskStatus
 from arrc.persistence.database import Database, init_db
+from arrc.bash_exec.executor import BashExecutor
+from pathlib import Path
+import os
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent.parent.parent),
+)
 
 from arrc.desktop.core.backend_adapter import (
     adapt_agent_detail,
@@ -106,6 +114,10 @@ class BackendClient(QObject):
             self.orchestrator = Orchestrator(config=self.config, db=self.db)
             self.registry = self.orchestrator.registry
 
+            # Create and set bash executor for CEFS verification
+            bash_executor = BashExecutor(agent_id="arrc-desktop", workspace=_DEFAULT_WORKSPACE_ROOT)
+            self.orchestrator.set_bash_executor(bash_executor)
+
             # Start the orchestrator
             asyncio.run(self._start_orchestrator())
 
@@ -145,8 +157,31 @@ class BackendClient(QObject):
             self._loop_thread.start()
         return self._loop
 
-    def _run_coro(self, coro) -> Any:
-        """Run a coroutine on the background loop and return its result."""
+    def _run_coro(self, coro, callback=None) -> None:
+        """Run a coroutine on the background loop asynchronously.
+        
+        If callback is provided, it will be called with (result, error) when
+        the coroutine completes. If no callback is provided, the coroutine
+        runs fire-and-forget.
+        """
+        loop = self._ensure_loop()
+        future = asyncio.run_coroutine_threadsafe(coro, self._loop)
+        
+        if callback is not None:
+            def done_callback(fut):
+                try:
+                    result = fut.result()
+                    callback(result, None)
+                except Exception as exc:
+                    callback(None, exc)
+            future.add_done_callback(done_callback)
+
+    def _run_coro_sync(self, coro) -> Any:
+        """Run a coroutine on the background loop and return its result.
+        
+        Blocks the calling thread until the coroutine completes.
+        Use for operations that need to return a result to the caller.
+        """
         loop = self._ensure_loop()
         future = asyncio.run_coroutine_threadsafe(coro, loop)
         return future.result(timeout=30.0)
@@ -169,14 +204,23 @@ class BackendClient(QObject):
 
         self.signals.refresh_started.emit()
 
+        def _on_refresh_done(result, error):
+            with self._refresh_lock:
+                self._refreshing = False
+            self.signals.refresh_completed.emit()
+            if error:
+                error_msg = extract_error_message(error)
+                logger.error("Desktop backend refresh failed",
+                             extra={"component": "desktop_backend_client", "error": error_msg})
+                self.signals.connection_error.emit(error_msg)
+
         try:
-            self._run_coro(self._refresh_all())
+            self._run_coro(self._refresh_all(), callback=_on_refresh_done)
         except Exception as exc:  # noqa: BLE001
             error_msg = extract_error_message(exc)
             logger.error("Desktop backend refresh failed",
                          extra={"component": "desktop_backend_client", "error": error_msg})
             self.signals.connection_error.emit(error_msg)
-        finally:
             with self._refresh_lock:
                 self._refreshing = False
             self.signals.refresh_completed.emit()
@@ -611,7 +655,7 @@ class BackendClient(QObject):
             self._mutating = True
 
         try:
-            result = self._run_coro(self._spawn_agent_coro(agent_id, role, model))
+            result = self._run_coro_sync(self._spawn_agent_coro(agent_id, role, model))
             self.signals.agent_spawned.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.agent_spawn_error.emit(extract_error_message(exc))
@@ -659,7 +703,7 @@ class BackendClient(QObject):
             self._mutating = True
 
         try:
-            result = self._run_coro(self._stop_agent_coro(agent_id))
+            result = self._run_coro_sync(self._stop_agent_coro(agent_id))
             self.signals.agent_stopped.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.agent_stop_error.emit(extract_error_message(exc))
@@ -702,7 +746,7 @@ class BackendClient(QObject):
             self._mutating = True
 
         try:
-            result = self._run_coro(
+            result = self._run_coro_sync(
                 self._create_task_coro(
                     title=title,
                     description=description,
@@ -758,7 +802,7 @@ class BackendClient(QObject):
     def get_agent_detail(self, agent_id: str) -> None:
         """Fetch detail for a single agent (on-demand)."""
         try:
-            result = self._run_coro(self._get_agent_detail(agent_id))
+            result = self._run_coro_sync(self._get_agent_detail(agent_id))
             self.signals.agent_detail_loaded.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.agent_detail_error.emit(extract_error_message(exc))
@@ -766,7 +810,7 @@ class BackendClient(QObject):
     def get_task_detail(self, task_id: str) -> None:
         """Fetch detail for a single task (on-demand)."""
         try:
-            result = self._run_coro(self._get_task_detail(task_id))
+            result = self._run_coro_sync(self._get_task_detail(task_id))
             self.signals.task_detail_loaded.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.task_detail_error.emit(extract_error_message(exc))
@@ -774,7 +818,7 @@ class BackendClient(QObject):
     def get_metrics(self) -> None:
         """Fetch observability metrics (on-demand)."""
         try:
-            result = self._run_coro(self._get_metrics())
+            result = self._run_coro_sync(self._get_metrics())
             self.signals.metrics_loaded.emit(adapt_metrics(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.metrics_error.emit(extract_error_message(exc))
@@ -782,10 +826,146 @@ class BackendClient(QObject):
     def get_task_history(self, task_id: str) -> None:
         """Fetch the full lifecycle event history for a task (on-demand)."""
         try:
-            result = self._run_coro(self._get_task_history(task_id))
+            result = self._run_coro_sync(self._get_task_history(task_id))
             self.signals.task_history_loaded.emit(adapt_task_events(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.task_history_error.emit(extract_error_message(exc))
+
+    # ------------------------------------------------------------------
+    # Public compatibility wrappers (added for UI view contracts)
+    # ------------------------------------------------------------------
+
+    def get_system_health(self) -> None:
+        """Fetch overall system health from the backend overview."""
+        try:
+            result = self._run_coro_sync(self._get_overview())
+            self.signals.overview_loaded.emit(adapt_overview(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.overview_error.emit(extract_error_message(exc))
+
+    def list_objectives(self) -> None:
+        """Fetch active objectives from the backend overview."""
+        try:
+            result = self._run_coro_sync(self._get_overview())
+            self.signals.overview_loaded.emit(adapt_overview(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.overview_error.emit(extract_error_message(exc))
+
+    def get_resources(self) -> None:
+        """Fetch current resource state (public wrapper)."""
+        try:
+            result = self._run_coro_sync(self._get_resources())
+            self.signals.resources_loaded.emit(adapt_resources(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.resources_error.emit(extract_error_message(exc))
+
+    def pause_agent(self, agent_id: str) -> None:
+        """Pause an agent (maps to registry set_status PAUSED)."""
+        try:
+            if self.registry is None or self._loop is None:
+                raise RuntimeError("Agent registry not initialized")
+            future = asyncio.run_coroutine_threadsafe(
+                self.registry.set_status(agent_id, AgentStatus.PAUSED),
+                self._loop,
+            )
+            future.result(timeout=10.0)
+            self.signals.agent_stopped.emit(agent_id)
+        except Exception as exc:  # noqa: BLE001
+            self.signals.agent_stop_error.emit(extract_error_message(exc))
+
+    def resume_agent(self, agent_id: str) -> None:
+        """Resume an agent (maps to registry set_status IDLE)."""
+        try:
+            if self.registry is None or self._loop is None:
+                raise RuntimeError("Agent registry not initialized")
+            future = asyncio.run_coroutine_threadsafe(
+                self.registry.set_status(agent_id, AgentStatus.IDLE),
+                self._loop,
+            )
+            future.result(timeout=10.0)
+            self.signals.agent_spawned.emit({"agent_id": agent_id})
+        except Exception as exc:  # noqa: BLE001
+            self.signals.agent_spawn_error.emit(extract_error_message(exc))
+
+    def cancel_agent_task(self, agent_id: str) -> None:
+        """Cancel an agent's current task (maps to registry stop)."""
+        try:
+            if self.registry is None or self._loop is None:
+                raise RuntimeError("Agent registry not initialized")
+            future = asyncio.run_coroutine_threadsafe(
+                self.registry.stop(agent_id),
+                self._loop,
+            )
+            future.result(timeout=10.0)
+            self.signals.agent_stopped.emit(agent_id)
+        except Exception as exc:  # noqa: BLE001
+            self.signals.agent_stop_error.emit(extract_error_message(exc))
+
+    def get_authorization_requests(self) -> None:
+        """Fetch pending authorization requests (public wrapper)."""
+        try:
+            result = self._run_coro_sync(self._get_authorization_requests())
+            self.signals.authorization_requests_loaded.emit(
+                adapt_authorization_requests(result)
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.signals.authorization_requests_error.emit(
+                extract_error_message(exc)
+            )
+
+    def get_authorization_history(self) -> None:
+        """Fetch authorization history from audit events."""
+        try:
+            result = self._run_coro_sync(self._get_audit_events())
+            self.signals.audit_loaded.emit(adapt_audit_events(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.audit_error.emit(extract_error_message(exc))
+
+    def list_models(self) -> None:
+        """List available models from config (public wrapper)."""
+        try:
+            result = self._run_coro_sync(self._get_config())
+            self.signals.config_loaded.emit(adapt_config_values(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.config_error.emit(extract_error_message(exc))
+
+    def get_safe_config(self) -> dict[str, Any]:
+        """Return safe (non-secret) configuration synchronously."""
+        if self.config is None:
+            return {}
+        return {
+            "redis": {
+                "host": self.config.redis.host,
+                "port": self.config.redis.port,
+                "db": self.config.redis.db,
+            },
+            "litellm": {
+                "base_url": self.config.litellm.base_url,
+                "timeout": self.config.litellm.timeout,
+                "max_retries": self.config.litellm.max_retries,
+            },
+            "nim": {
+                "base_url": self.config.nim.base_url,
+                "api_key_configured": bool(self.config.nim.api_key),
+            },
+            "resources": {
+                "max_agents": self.config.resources.max_agents,
+                "max_model_requests": self.config.resources.max_model_requests,
+                "max_mcp_executions": self.config.resources.max_mcp_executions,
+                "safety_margin": self.config.resources.safety_margin,
+                "max_queue_length": self.config.resources.max_queue_length,
+            },
+            "model_routing": {
+                "default_model": self.config.model_routing.default_model,
+                "require_independent_qa_model": self.config.model_routing.require_independent_qa_model,
+                "fallback_max_attempts": self.config.model_routing.fallback_max_attempts,
+                "routing_timeout": self.config.model_routing.routing_timeout,
+            },
+            "sqlite_path": self.config.sqlite_path,
+            "log_level": self.config.log_level,
+            "environment": self.config.environment,
+            "debug": self.config.debug,
+        }
 
     # ------------------------------------------------------------------
     # Shutdown

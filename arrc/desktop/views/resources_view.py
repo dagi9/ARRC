@@ -2,21 +2,28 @@
 
 Displays real resource information from the ResourceGovernor and
 agent registry. Read-only - no configuration mutation.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Minimal card usage
+- Real backend data integration
 """
 
 from __future__ import annotations
 
 from typing import Any, Optional
 
-from PySide6.QtCore import Qt, Slot
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtCore import QTimer, Qt, Slot
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from arrc.desktop.core.backend_adapter import extract_error_message
+from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
+from arrc.desktop.widgets.components.data_table import DataTable
+from arrc.desktop.widgets.components.status_badge import StatusBadge
 from arrc.desktop.widgets.empty_state import EmptyState
-from arrc.desktop.widgets.metric_card import MetricCard
 
 
 class ResourcesView(QWidget):
@@ -26,7 +33,12 @@ class ResourcesView(QWidget):
     and agent registry. Read-only.
     """
 
-    def __init__(self, backend_client=None, signals: Optional[Any] = None, parent=None) -> None:
+    def __init__(
+        self,
+        backend_client: Optional[BackendClient] = None,
+        signals: Optional[BackendSignals] = None,
+        parent=None,
+    ) -> None:
         super().__init__(parent)
         self.backend_client = backend_client
         self.signals = signals
@@ -34,98 +46,120 @@ class ResourcesView(QWidget):
         self._agents: list[dict[str, Any]] = []
         self._setup_ui()
         self._connect_signals()
+        self._start_refresh()
+
+    # ------------------------------------------------------------------
+    # UI construction
+    # ------------------------------------------------------------------
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(20)
+        layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Resources")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL2}; font-weight: {FONT_WEIGHT_BOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         header.addWidget(title)
         header.addStretch()
         layout.addLayout(header)
 
-        # Metric cards
-        metrics_layout = QHBoxLayout()
-        metrics_layout.setSpacing(12)
+        # Compact metric strip
+        metrics_row = QHBoxLayout()
+        self.metric_agent_concurrency = self._metric_item("Agent Concurrency", "0", ACCENT_PRIMARY)
+        self.metric_active_agents = self._metric_item("Active Agents", "0", ACCENT_SUCCESS)
+        self.metric_model_requests = self._metric_item("Model Requests", "0", ACCENT_INFO)
+        self.metric_available_slots = self._metric_item("Available Slots", "0", ACCENT_WARNING)
+        self.metric_redis = self._metric_item("Redis", "Unknown", STATUS_CONNECTED)
+        self.metric_provider = self._metric_item("Provider", "NVIDIA NIM", ACCENT_INFO)
 
-        self.metric_agent_concurrency = MetricCard("Agent Concurrency", "0", "/ 7 max")
-        self.metric_active_agents = MetricCard("Active Agents", "0", "")
-        self.metric_model_requests = MetricCard("Model Requests", "0", "/ 7 max")
-        self.metric_available_slots = MetricCard("Available Slots", "0", "")
-        self.metric_redis = MetricCard("Redis", "Unknown", "")
-        self.metric_provider = MetricCard("Provider", "NVIDIA NIM", "via LiteLLM")
+        metrics_row.addWidget(self.metric_agent_concurrency)
+        metrics_row.addWidget(self.metric_active_agents)
+        metrics_row.addWidget(self.metric_model_requests)
+        metrics_row.addWidget(self.metric_available_slots)
+        metrics_row.addWidget(self.metric_redis)
+        metrics_row.addWidget(self.metric_provider)
+        metrics_row.addStretch()
+        layout.addLayout(metrics_row)
 
-        # Observability metrics (M9.2)
-        self.metric_qa_approval_rate = MetricCard("QA Approval Rate", "0%", "")
-        self.metric_recovery_attempts = MetricCard("Recovery Attempts", "0", "")
-        self.metric_defects_detected = MetricCard("Defects Detected", "0", "")
+        # Observability metrics (M9.2) - compact strip
+        obs_row = QHBoxLayout()
+        self.metric_qa_approval_rate = self._metric_item("QA Approval Rate", "0%", ACCENT_SUCCESS)
+        self.metric_recovery_attempts = self._metric_item("Recovery Attempts", "0", ACCENT_WARNING)
+        self.metric_defects_detected = self._metric_item("Defects Detected", "0", ACCENT_ERROR)
 
-        metrics_layout.addWidget(self.metric_agent_concurrency)
-        metrics_layout.addWidget(self.metric_active_agents)
-        metrics_layout.addWidget(self.metric_model_requests)
-        metrics_layout.addWidget(self.metric_available_slots)
-        metrics_layout.addWidget(self.metric_redis)
-        metrics_layout.addWidget(self.metric_provider)
-        metrics_layout.addWidget(self.metric_qa_approval_rate)
-        metrics_layout.addWidget(self.metric_recovery_attempts)
-        metrics_layout.addWidget(self.metric_defects_detected)
-        layout.addLayout(metrics_layout)
+        obs_row.addWidget(self.metric_qa_approval_rate)
+        obs_row.addWidget(self.metric_recovery_attempts)
+        obs_row.addWidget(self.metric_defects_detected)
+        obs_row.addStretch()
+        layout.addLayout(obs_row)
 
-        # Resource detail table
-        detail_card = QFrame()
-        detail_card.setObjectName("metric_card")
-        detail_card.setStyleSheet(Theme.table_stylesheet())
-        detail_layout = QVBoxLayout(detail_card)
-        detail_layout.setContentsMargins(16, 14, 16, 14)
-        detail_layout.setSpacing(12)
+        # Resource statistics table (single card)
+        stats_section = QFrame()
+        stats_section.setObjectName("stats_section")
+        stats_section.setStyleSheet(
+            f"""
+            QFrame#stats_section {{
+                background-color: {BG_CARD};
+                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
+                border-radius: {BORDER_RADIUS_MD};
+            }}
+            """
+        )
+        stats_layout = QVBoxLayout(stats_section)
+        stats_layout.setContentsMargins(16, 14, 16, 14)
+        stats_layout.setSpacing(SPACE_MD_PX)
 
-        detail_title = QLabel("Resource Statistics")
-        detail_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        detail_layout.addWidget(detail_title)
+        stats_title = QLabel("Resource Statistics")
+        stats_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        stats_layout.addWidget(stats_title)
 
-        self.stats_table = QTableWidget()
-        self.stats_table.setColumnCount(3)
-        self.stats_table.setHorizontalHeaderLabels(["Metric", "Value", "Status"])
-        self.stats_table.horizontalHeader().setStretchLastSection(True)
-        self.stats_table.setStyleSheet(Theme.table_stylesheet())
-        self.stats_table.setAlternatingRowColors(True)
-        self.stats_table.verticalHeader().setVisible(False)
-        self.stats_table.setShowGrid(False)
-        detail_layout.addWidget(self.stats_table)
+        self.stats_table = DataTable(
+            columns=["Metric", "Value", "Status"],
+            row_height=36,
+        )
+        stats_layout.addWidget(self.stats_table)
 
         self.stats_empty = EmptyState(
             "No resource statistics",
             "Resource statistics are not currently available.",
         )
         self.stats_empty.hide()
-        detail_layout.addWidget(self.stats_empty)
+        stats_layout.addWidget(self.stats_empty)
 
-        layout.addWidget(detail_card)
+        layout.addWidget(stats_section)
 
-        # Agent list
-        agent_card = QFrame()
-        agent_card.setObjectName("metric_card")
-        agent_card.setStyleSheet(Theme.table_stylesheet())
-        agent_layout = QVBoxLayout(agent_card)
+        # Agent list (single card)
+        agent_section = QFrame()
+        agent_section.setObjectName("agent_section")
+        agent_section.setStyleSheet(
+            f"""
+            QFrame#agent_section {{
+                background-color: {BG_CARD};
+                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
+                border-radius: {BORDER_RADIUS_MD};
+            }}
+            """
+        )
+        agent_layout = QVBoxLayout(agent_section)
         agent_layout.setContentsMargins(16, 14, 16, 14)
-        agent_layout.setSpacing(12)
+        agent_layout.setSpacing(SPACE_MD_PX)
 
         agent_title = QLabel("Agent Resource Assignments")
-        agent_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        agent_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         agent_layout.addWidget(agent_title)
 
-        self.agent_table = QTableWidget()
-        self.agent_table.setColumnCount(4)
-        self.agent_table.setHorizontalHeaderLabels(["Agent ID", "Role", "Status", "Model"])
-        self.agent_table.horizontalHeader().setStretchLastSection(True)
-        self.agent_table.setStyleSheet(Theme.table_stylesheet())
-        self.agent_table.setAlternatingRowColors(True)
-        self.agent_table.verticalHeader().setVisible(False)
-        self.agent_table.setShowGrid(False)
+        self.agent_table = DataTable(
+            columns=["Agent ID", "Role", "Status", "Model"],
+            row_height=36,
+        )
         agent_layout.addWidget(self.agent_table)
 
         self.agent_table_empty = EmptyState(
@@ -135,7 +169,7 @@ class ResourcesView(QWidget):
         self.agent_table_empty.hide()
         agent_layout.addWidget(self.agent_table_empty)
 
-        layout.addWidget(agent_card)
+        layout.addWidget(agent_section)
 
         # Error label
         self.error_label = QLabel("")
@@ -143,12 +177,51 @@ class ResourcesView(QWidget):
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
+    def _metric_item(self, label: str, value: str, color: str) -> QWidget:
+        """Create a compact metric item."""
+        widget = QWidget()
+        widget_layout = QVBoxLayout(widget)
+        widget_layout.setContentsMargins(0, 0, 0, 0)
+        widget_layout.setSpacing(SPACE_XS_PX)
+
+        lab = QLabel(label)
+        lab.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_XS}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
+        widget_layout.addWidget(lab)
+
+        val = QLabel(value)
+        val.setStyleSheet(f"color: {color}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};")
+        val.setObjectName("metric_value")
+        widget_layout.addWidget(val)
+
+        widget._value_label = val  # type: ignore[attr-defined]
+        widget._sub_label = lab  # type: ignore[attr-defined]
+        return widget
+
+    # ------------------------------------------------------------------
+    # Signals
+    # ------------------------------------------------------------------
+
     def _connect_signals(self) -> None:
         """Connect backend signals to view slots."""
         if self.signals is None:
             return
         self.signals.resources_loaded.connect(self.on_resources_loaded)
         self.signals.resources_error.connect(self.on_resources_error)
+
+    def _start_refresh(self) -> None:
+        """Start periodic refresh of resources data."""
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.timeout.connect(self._refresh_data)
+        self._refresh_timer.start(5000)
+        self._refresh_data()
+
+    def _refresh_data(self) -> None:
+        """Refresh resources data from backend."""
+        if self.backend_client is None:
+            return
+        self.backend_client.refresh()
 
     # ------------------------------------------------------------------
     # Slots
@@ -161,21 +234,16 @@ class ResourcesView(QWidget):
         self._agents = resources.get("agents", [])
         self.error_label.hide()
 
-        self.metric_agent_concurrency.set_value(str(resources.get("agent_concurrency", 0)))
-        self.metric_agent_concurrency.set_subtext(f"/ {resources.get('max_agents', 7)} max")
-
-        self.metric_active_agents.set_value(str(len([a for a in self._agents if a.get("status") in ("idle", "running")])))
-        self.metric_active_agents.set_subtext("agents tracked")
-
-        self.metric_model_requests.set_value(str(resources.get("model_request_concurrency", 0)))
-        self.metric_model_requests.set_subtext(f"/ {resources.get('max_model_requests', 7)} max")
-
-        self.metric_available_slots.set_value(str(resources.get("available_agent_slots", 0)))
-        self.metric_available_slots.set_subtext("for new agents")
+        self.metric_agent_concurrency._value_label.setText(str(resources.get("agent_concurrency", 0)))  # type: ignore[attr-defined]
+        self.metric_active_agents._value_label.setText(str(len([a for a in self._agents if a.get("status") in ("idle", "running")])))  # type: ignore[attr-defined]
+        self.metric_model_requests._value_label.setText(str(resources.get("model_request_concurrency", 0)))  # type: ignore[attr-defined]
+        self.metric_available_slots._value_label.setText(str(resources.get("available_agent_slots", 0)))  # type: ignore[attr-defined]
 
         redis_healthy = resources.get("redis_healthy", False)
-        self.metric_redis.set_value("Connected" if redis_healthy else "Unavailable")
-        self.metric_redis.set_subtext("Backend coordination")
+        self.metric_redis._value_label.setText("Connected" if redis_healthy else "Unavailable")  # type: ignore[attr-defined]
+        self.metric_redis._value_label.setStyleSheet(  # type: ignore[attr-defined]
+            f"color: {STATUS_CONNECTED if redis_healthy else STATUS_DISCONNECTED}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+        )
 
         self._populate_stats_table(resources.get("stats", {}))
         self._populate_agent_table(self._agents)
@@ -195,20 +263,24 @@ class ResourcesView(QWidget):
         qar = qa.get("qa_approval_rate", {})
         if isinstance(qar, dict):
             val = qar.get("value")
-            self.metric_qa_approval_rate.set_value(
-                f"{round(float(val)*100, 1)}%" if isinstance(val, (int, float)) else str(val)
+            self.metric_qa_approval_rate._value_label.setText(f"{round(float(val)*100, 1)}%" if isinstance(val, (int, float)) else str(val))  # type: ignore[attr-defined]
+            self.metric_qa_approval_rate._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {STATUS_CONNECTED}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
             )
-            self.metric_qa_approval_rate.set_subtext(f"source: {qar.get('source', 'measured')}")
 
         ra = recovery.get("recovery_attempts", {})
         if isinstance(ra, dict):
-            self.metric_recovery_attempts.set_value(str(ra.get("value", 0)))
-            self.metric_recovery_attempts.set_subtext(f"source: {ra.get('source', 'measured')}")
+            self.metric_recovery_attempts._value_label.setText(str(ra.get("value", 0)))  # type: ignore[attr-defined]
+            self.metric_recovery_attempts._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {ACCENT_WARNING}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+            )
 
         dd = qa.get("defects_detected", {})
         if isinstance(dd, dict):
-            self.metric_defects_detected.set_value(str(dd.get("value", 0)))
-            self.metric_defects_detected.set_subtext(f"source: {dd.get('source', 'measured')}")
+            self.metric_defects_detected._value_label.setText(str(dd.get("value", 0)))  # type: ignore[attr-defined]
+            self.metric_defects_detected._value_label.setStyleSheet(  # type: ignore[attr-defined]
+                f"color: {STATUS_ERROR}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+            )
 
     # ------------------------------------------------------------------
     # UI helpers
@@ -229,37 +301,26 @@ class ResourcesView(QWidget):
         for key, value in stats.items():
             if isinstance(value, (dict, list)):
                 continue
-            rows.append((key.replace("_", " ").title(), str(value), ""))
+            rows.append([key.replace("_", " ").title(), str(value), "ok"])
 
-        self.stats_table.setRowCount(len(rows))
-        for row, (metric, value, status) in enumerate(rows):
-            self.stats_table.setItem(row, 0, QTableWidgetItem(metric))
-            self.stats_table.setItem(row, 1, QTableWidgetItem(value))
-            status_item = QTableWidgetItem(status if status else "ok")
-            self.stats_table.setItem(row, 2, status_item)
-
-        self.stats_table.resizeColumnsToContents()
+        self.stats_table.set_rows(rows)
 
     def _populate_agent_table(self, agents: list[dict[str, Any]]) -> None:
         """Populate the agent resource table."""
-        self.agent_table.setRowCount(len(agents))
-        if len(agents) == 0:
-            self.agent_table.hide()
-            self.agent_table_empty.show()
-            return
+        rows = []
+        for agent in agents:
+            status = agent.get("status", "unknown")
+            rows.append([
+                str(agent.get("agent_id", "unknown"))[:8] + "...",
+                str(agent.get("role", "unknown")).replace("_", " ").title(),
+                status,
+                str(agent.get("model", "unknown")),
+            ])
+        self.agent_table.set_rows(rows)
 
-        self.agent_table.show()
-        self.agent_table_empty.hide()
-
-        for row, agent in enumerate(agents):
-            self.agent_table.setItem(row, 0, QTableWidgetItem(agent.get("agent_id", "unknown")))
-            self.agent_table.setItem(row, 1, QTableWidgetItem(agent.get("role", "unknown")))
-            status_item = QTableWidgetItem(agent.get("status", "unknown"))
-            status_item.setForeground(self._status_color(agent.get("status", "unknown")))
-            self.agent_table.setItem(row, 2, status_item)
-            self.agent_table.setItem(row, 3, QTableWidgetItem(agent.get("model", "unknown")))
-
-        self.agent_table.resizeColumnsToContents()
+        count = len(agents)
+        self.agent_table_empty.setVisible(count == 0)
+        self.agent_table.setVisible(count > 0)
 
     def _status_color(self, status: str) -> str:
         """Return color string for a status."""
