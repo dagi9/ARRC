@@ -48,7 +48,9 @@ from arrc.desktop.runtime.setup_config import (
     check_litellm,
     check_redis,
     configure_mcp_server,
+    ensure_kilo_mcp_configured,
     is_mcp_configured,
+    resolve_kilo_config_path,
     mask_secret,
     read_secret_env,
     save_setup_state,
@@ -220,7 +222,25 @@ class SetupWizard(QDialog):
         if self.runtime_supervisor is not None:
             self.runtime_supervisor.bootstrap_progress.connect(self._on_bootstrap_progress)
             self.runtime_supervisor.bootstrap_completed.connect(self._on_bootstrap_completed)
+            if hasattr(self.runtime_supervisor, "service_started"):
+                self.runtime_supervisor.service_started.connect(self._on_service_event)
+                self.runtime_supervisor.service_failed.connect(self._on_service_event)
+        QTimer.singleShot(3000, self._refresh_live_stage)
         self._refresh_stage()
+
+    @Slot(str, bool)
+    def _on_service_event(self, *_args) -> None:
+        """Refresh live status stages when services change state."""
+        QTimer.singleShot(500, self._refresh_live_stage)
+
+    def _refresh_live_stage(self) -> None:
+        """Re-render status pages that depend on live service checks."""
+        if not self.isVisible():
+            return
+        stage_id = self._stages[self._current_stage][0]
+        if stage_id in ("welcome", "runtime", "verify"):
+            self._refresh_stage()
+            QTimer.singleShot(3000, self._refresh_live_stage)
 
     def _stage_subtitle_text(self, stage_id: str) -> str:
         """Return the subtitle text for a given stage ID."""
@@ -741,6 +761,8 @@ class SetupWizard(QDialog):
         layout.addSpacing(SPACE_LG_PX)
 
         configured = is_mcp_configured()
+        if not configured:
+            configured, _, _ = ensure_kilo_mcp_configured()
         self._state.arrc_mcp_configured = configured
         self._mcp_status = QLabel(
             "● ARRC MCP server is configured in Kilo"
@@ -753,7 +775,17 @@ class SetupWizard(QDialog):
         )
         layout.addWidget(self._mcp_status)
 
-        configure_btn = QPushButton("Configure ARRC MCP Server")
+        config_path_label = QLabel(
+            f"Kilo config: {resolve_kilo_config_path()}"
+            " — restart Kilo after changing this configuration."
+        )
+        config_path_label.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};"
+        )
+        config_path_label.setWordWrap(True)
+        layout.addWidget(config_path_label)
+
+        configure_btn = QPushButton("Reconfigure ARRC MCP Server")
         configure_btn.setObjectName("secondary_btn")
         configure_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         configure_btn.clicked.connect(self._on_configure_mcp)
@@ -763,14 +795,9 @@ class SetupWizard(QDialog):
 
     def _on_configure_mcp(self) -> None:
         """Register the ARRC MCP server in Kilo configuration."""
-        try:
-            configure_mcp_server(
-                mcp_name="arrc",
-                mcp_command=sys.executable,
-                mcp_args=["-m", "arrc.mcp.stdio_server"],
-            )
-        except Exception as exc:  # noqa: BLE001
-            self._mcp_status.setText(f"● Failed to configure MCP: {exc}")
+        configured, changed, message = ensure_kilo_mcp_configured()
+        if not configured:
+            self._mcp_status.setText(f"● Failed to configure MCP: {message}")
             self._mcp_status.setStyleSheet(
                 f"color: {ACCENT_ERROR}; font-size: {FONT_SIZE_SM};"
             )
@@ -885,6 +912,8 @@ class SetupWizard(QDialog):
 
     def _finish_setup(self) -> None:
         """Save configuration and accept the dialog."""
+        configured, _, _ = ensure_kilo_mcp_configured()
+        self._state.arrc_mcp_configured = configured
         self._state.setup_complete = True
         save_setup_state(self._state)
         self._setup_complete = True

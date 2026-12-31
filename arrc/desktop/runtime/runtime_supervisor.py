@@ -812,13 +812,21 @@ class RuntimeSupervisor(QObject):
         ]
 
         env = dict(os.environ)
-        secrets_path = os.path.expanduser("~/.config/arrc/secrets.env")
-        if os.path.exists(secrets_path):
-            for line in open(secrets_path):
-                if line.startswith("LITELLM_MASTER_KEY="):
-                    api_key = line.split("=", 1)[1].strip()
-                    env["LITELLM_MASTER_KEY"] = api_key
-                    break
+        try:
+            from arrc.desktop.runtime.setup_config import load_secrets_env
+
+            secrets = load_secrets_env()
+            for key, value in secrets.items():
+                if value:
+                    env[key] = value
+            nvidia_key = secrets.get("NVIDIA_API_KEY") or secrets.get(
+                "NVIDIA_NIM_API_KEY"
+            )
+            if nvidia_key:
+                env["NVIDIA_API_KEY"] = nvidia_key
+                env["NVIDIA_NIM_API_KEY"] = nvidia_key
+        except Exception:  # noqa: BLE001
+            pass
 
         log_path = "/tmp/arrc_litellm.log"
         try:

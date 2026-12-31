@@ -35,9 +35,12 @@ from arrc.desktop.runtime.mcp_verification import (
 from arrc.desktop.runtime.mcp_state import McpInfo, McpState
 from arrc.desktop.runtime.runtime_supervisor import RuntimeSupervisor
 from arrc.desktop.runtime.setup_config import (
-    KILO_AGENT_MANAGER_CONFIG,
     PROJECT_ROOT,
+    _normalize_mcp_entry,
+    configure_mcp_server,
+    is_mcp_configured,
     read_kilo_config,
+    resolve_kilo_config_path,
 )
 from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
@@ -192,7 +195,7 @@ class McpIntegrationView(QWidget):
         config_note = QLabel(
             "The ARRC MCP server is configured in Kilo's agent-manager "
             "configuration. Changes here are written to "
-            f"{KILO_AGENT_MANAGER_CONFIG}."
+            f"{resolve_kilo_config_path()}."
         )
         config_note.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         config_note.setWordWrap(True)
@@ -378,16 +381,13 @@ class McpIntegrationView(QWidget):
         # Read current config
         try:
             config = read_kilo_config()
-            mcp_servers = config.get("mcpServers", {})
+            mcp_servers = config.get("mcp", config.get("mcpServers", {}))
             if isinstance(mcp_servers, dict):
                 arrc_cfg = mcp_servers.get("arrc", {})
                 if isinstance(arrc_cfg, dict):
-                    cmd = arrc_cfg.get("command", "python3")
-                    args = arrc_cfg.get("args", [])
-                    if isinstance(args, list):
-                        args_str = " ".join(args)
-                    else:
-                        args_str = str(args)
+                    cmd, args, _ = _normalize_mcp_entry(arrc_cfg)
+                    cmd = cmd or "python3"
+                    args_str = " ".join(args)
                     self._mcp_name_input.setText("arrc")
                     self._mcp_cmd_input.setText(cmd)
                     self._mcp_args_input.setText(args_str)
@@ -403,7 +403,7 @@ class McpIntegrationView(QWidget):
 
         try:
             config = read_kilo_config()
-            mcp_servers = config.get("mcpServers", {})
+            mcp_servers = config.get("mcp", config.get("mcpServers", {}))
             if not isinstance(mcp_servers, dict):
                 mcp_servers = {}
         except Exception:
@@ -413,12 +413,8 @@ class McpIntegrationView(QWidget):
         for name, info in mcp_servers.items():
             if not isinstance(info, dict):
                 continue
-            cmd = str(info.get("command", ""))
-            args = info.get("args", [])
-            if isinstance(args, list):
-                args_str = " ".join(args)
-            else:
-                args_str = str(args)
+            cmd, args, _ = _normalize_mcp_entry(info)
+            args_str = " ".join(args)
             rows.append([name, cmd, args_str, "Configured"])
 
         self._tools_table.set_rows(rows)
@@ -443,7 +439,11 @@ class McpIntegrationView(QWidget):
                 mcp_name=name,
                 mcp_command=command,
                 mcp_args=args,
-                mcp_env={"ARRC_WORKSPACE_ROOT": str(PROJECT_ROOT)},
+                mcp_env={
+                    "ARRC_WORKSPACE_ROOT": str(PROJECT_ROOT),
+                    "PYTHONPATH": str(PROJECT_ROOT),
+                },
+                overwrite=True,
             )
             self._mcp_configured = True
             self._error_label.hide()
@@ -564,16 +564,12 @@ class McpIntegrationView(QWidget):
             # Read current config to display endpoint
             try:
                 kilo_config = read_kilo_config()
-                mcp_servers = kilo_config.get("mcpServers", {})
+                mcp_servers = kilo_config.get("mcp", kilo_config.get("mcpServers", {}))
                 if isinstance(mcp_servers, dict):
                     arrc_cfg = mcp_servers.get("arrc", {})
                     if isinstance(arrc_cfg, dict):
-                        cmd = arrc_cfg.get("command", "python3")
-                        args = arrc_cfg.get("args", [])
-                        if isinstance(args, list):
-                            args_str = " ".join(args)
-                        else:
-                            args_str = str(args)
+                        cmd, args, _ = _normalize_mcp_entry(arrc_cfg)
+                        args_str = " ".join(args)
                         self._mcp_endpoint_metric._value_label.setText(f"{cmd} {args_str}")  # type: ignore[attr-defined]
                         self._mcp_endpoint_metric._sub_label.setText("MCP server command")  # type: ignore[attr-defined]
             except Exception:

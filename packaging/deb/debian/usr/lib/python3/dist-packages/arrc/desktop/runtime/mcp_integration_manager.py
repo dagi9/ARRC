@@ -68,8 +68,24 @@ class McpIntegrationManager:
     """
 
     def __init__(self, config_dir: str | None = None) -> None:
-        self.config_dir = Path(config_dir) if config_dir else Path.home() / ".kilo"
-        self.config_path = self.config_dir / "agent-manager.json"
+        self.config_dir = (
+            Path(config_dir).expanduser() if config_dir else None
+        )
+        if self.config_dir is not None:
+            self.config_path = self.config_dir / "kilo.jsonc"
+        else:
+            from arrc.desktop.runtime.setup_config import resolve_kilo_config_path
+
+            self.config_path = resolve_kilo_config_path()
+            self.config_dir = self.config_path.parent
+
+    @staticmethod
+    def _mcp_map(config: dict[str, Any]) -> dict[str, Any]:
+        for key in ("mcp", "mcpServers"):
+            value = config.get(key)
+            if isinstance(value, dict):
+                return value
+        return {}
 
     # ------------------------------------------------------------------
     # Read operations
@@ -83,8 +99,11 @@ class McpIntegrationManager:
         if not self.config_path.exists():
             return {}
         try:
+            from arrc.desktop.runtime.setup_config import _strip_jsonc
+
             with self.config_path.open("r", encoding="utf-8") as f:
-                return json.load(f)
+                config = json.loads(_strip_jsonc(f.read()))
+                return config if isinstance(config, dict) else {}
         except (json.JSONDecodeError, OSError):
             return {}
 
@@ -118,10 +137,7 @@ class McpIntegrationManager:
         Returns a McpConfigStatus with details about the current state.
         """
         config = self.read_config()
-        mcp_servers = config.get("mcpServers", {})
-        if not isinstance(mcp_servers, dict):
-            mcp_servers = {}
-
+        mcp_servers = self._mcp_map(config)
         arrc_entry = mcp_servers.get("arrc", {})
         if not isinstance(arrc_entry, dict):
             arrc_entry = {}
@@ -145,16 +161,19 @@ class McpIntegrationManager:
         working_dir_valid = False
 
         if arrc_entry:
-            command = arrc_entry.get("command", "")
-            args = arrc_entry.get("args", [])
-            cwd = arrc_entry.get("cwd", "")
+            from arrc.desktop.runtime.setup_config import _normalize_mcp_entry
 
-            entry_valid = bool(command) and isinstance(args, list)
+            command, args, env = _normalize_mcp_entry(arrc_entry)
+            cwd = env.get("ARRC_WORKSPACE_ROOT", arrc_entry.get("cwd", ""))
+
+            entry_valid = bool(command) and bool(args)
 
             if command:
                 import shutil
 
-                executable_valid = bool(shutil.which(command) or os.path.isabs(command))
+                executable_valid = bool(
+                    shutil.which(command) or os.path.isabs(command)
+                )
 
             if cwd:
                 working_dir_valid = os.path.isdir(cwd)
@@ -202,22 +221,22 @@ class McpIntegrationManager:
         """
         config = self.read_config()
 
-        mcp_servers = config.get("mcpServers", {})
+        mcp_servers = config.get("mcp")
         if not isinstance(mcp_servers, dict):
             mcp_servers = {}
 
         existing = mcp_servers.get(mcp_name)
         if isinstance(existing, dict) and existing and not overwrite:
-            # Already configured - don't overwrite
             return
 
         server_entry: dict[str, Any] = {
-            "command": mcp_command,
-            "args": mcp_args or [],
-            "env": mcp_env or {},
+            "type": "local",
+            "command": [str(mcp_command), *list(mcp_args or [])],
+            "environment": dict(mcp_env or {}),
+            "enabled": True,
         }
         mcp_servers[mcp_name] = server_entry
-        config["mcpServers"] = mcp_servers
+        config["mcp"] = mcp_servers
 
         self.write_config(config)
 
@@ -231,14 +250,18 @@ class McpIntegrationManager:
             True if the entry was removed, False if it didn't exist.
         """
         config = self.read_config()
-
-        mcp_servers = config.get("mcpServers", {})
+        mcp_servers = self._mcp_map(config)
         if not isinstance(mcp_servers, dict):
             return False
 
-        if mcp_name in mcp_servers:
-            del mcp_servers[mcp_name]
-            config["mcpServers"] = mcp_servers
+        removed = False
+        if mcp_name in config.get("mcp", {}):
+            del config["mcp"][mcp_name]
+            removed = True
+        if mcp_name in config.get("mcpServers", {}):
+            del config["mcpServers"][mcp_name]
+            removed = True
+        if removed:
             self.write_config(config)
             return True
 
@@ -257,30 +280,33 @@ class McpIntegrationManager:
             Updated McpConfigStatus as a dict.
         """
         config = self.read_config()
-        mcp_servers = config.get("mcpServers", {})
+        mcp_servers = self._mcp_map(config)
         if not isinstance(mcp_servers, dict):
             mcp_servers = {}
 
         arrc_entry = mcp_servers.get("arrc", {})
         if not isinstance(arrc_entry, dict):
-            # No entry to repair
             return self.inspect().__dict__
 
         repaired = False
+        from arrc.desktop.runtime.setup_config import _normalize_mcp_entry
 
-        # Fix missing command
-        if not arrc_entry.get("command"):
-            arrc_entry["command"] = "python3"
+        command, args, env = _normalize_mcp_entry(arrc_entry)
+        if not command:
+            command = "python3"
+            repaired = True
+        if not args:
+            args = ["-m", "arrc.mcp.stdio_server"]
             repaired = True
 
-        # Fix missing args
-        if not arrc_entry.get("args"):
-            arrc_entry["args"] = ["-m", "arrc.mcp.modular_server"]
-            repaired = True
-
-        if repaired:
-            mcp_servers["arrc"] = arrc_entry
-            config["mcpServers"] = mcp_servers
+        if repaired or "type" not in arrc_entry or "command" not in arrc_entry:
+            mcp_servers["arrc"] = {
+                "type": "local",
+                "command": [command, *args],
+                "environment": env,
+                "enabled": True,
+            }
+            config["mcp"] = mcp_servers
             self.write_config(config)
 
         return self.inspect().__dict__

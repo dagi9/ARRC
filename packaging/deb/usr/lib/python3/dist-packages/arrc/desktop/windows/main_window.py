@@ -312,7 +312,7 @@ def create_application() -> QApplication:
     if app is None:
         app = QApplication([])
     app.setApplicationName("ARRC Desktop Command Center")
-    app.setApplicationVersion("2.3.3")
+    app.setApplicationVersion("2.3.4")
     app.setOrganizationName("ARRC")
     app.setStyleSheet(Theme.application_stylesheet())
     return app

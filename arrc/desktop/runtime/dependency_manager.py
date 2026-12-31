@@ -985,12 +985,21 @@ class DependencyManager:
 
         env = dict(os.environ)
         # Load secrets for API keys
-        secrets_path = Path.home() / ".config" / "arrc" / "secrets.env"
-        if secrets_path.exists():
-            for line in open(secrets_path):
-                if line.startswith("LITELLM_MASTER_KEY="):
-                    env["LITELLM_MASTER_KEY"] = line.split("=", 1)[1].strip()
-                    break
+        try:
+            from arrc.desktop.runtime.setup_config import load_secrets_env
+
+            secrets = load_secrets_env()
+            for key, value in secrets.items():
+                if value:
+                    env[key] = value
+            nvidia_key = secrets.get("NVIDIA_API_KEY") or secrets.get(
+                "NVIDIA_NIM_API_KEY"
+            )
+            if nvidia_key:
+                env["NVIDIA_API_KEY"] = nvidia_key
+                env["NVIDIA_NIM_API_KEY"] = nvidia_key
+        except Exception:  # noqa: BLE001
+            pass
 
         try:
             # Start in background

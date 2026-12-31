@@ -133,9 +133,23 @@ def check_litellm_health(
     try:
         import urllib.request
         import urllib.error
+        import os
+
+        token = os.getenv("LITELLM_MASTER_KEY", "")
+        secrets_path = os.path.expanduser("~/.config/arrc/secrets.env")
+        if not token and os.path.exists(secrets_path):
+            try:
+                with open(secrets_path, encoding="utf-8") as secrets_file:
+                    for line in secrets_file:
+                        if line.startswith("LITELLM_MASTER_KEY="):
+                            token = line.split("=", 1)[1].strip()
+                            break
+            except OSError:
+                token = ""
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
 
         health_url = base_url.rstrip("/") + "/health"
-        req = urllib.request.Request(health_url, method="GET")
+        req = urllib.request.Request(health_url, method="GET", headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             latency = _now_ms() - start
             if resp.status == 200:
@@ -151,7 +165,18 @@ def check_litellm_health(
                     error=f"HTTP {resp.status}",
                     details={"method": "http-health", "status": resp.status},
                 )
-    except (OSError, urllib.error.URLError, urllib.error.HTTPError, TimeoutError):
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            return HealthCheckResult(
+                healthy=True,
+                latency_ms=_now_ms() - start,
+                details={
+                    "method": "http-health",
+                    "status": exc.code,
+                    "note": "reachable (authentication required)",
+                },
+            )
+    except (OSError, urllib.error.URLError, TimeoutError):
         pass
 
     # Fall back to TCP port check
