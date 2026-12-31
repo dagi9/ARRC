@@ -513,6 +513,8 @@ class Orchestrator:
         parent_task_id: str | None = None,
         correlation_id: str | None = None,
         acceptance_criteria: list[str] | None = None,
+        project_id: str | None = None,
+        workspace_root: str | None = None,
     ) -> Task:
         """Create a new task and persist it to SQLite."""
         cid = correlation_id or get_correlation_id() or str(uuid.uuid4())
@@ -528,6 +530,8 @@ class Orchestrator:
             parent_task_id=parent_task_id,
             correlation_id=cid,
             acceptance_criteria=acceptance_criteria or [],
+            project_id=project_id,
+            workspace_root=workspace_root,
         )
         self._tasks[task.task_id] = task
 
@@ -539,8 +543,9 @@ class Orchestrator:
         self.db.execute(
             """INSERT INTO tasks (task_id, title, description, status, priority,
              role_required, model_assigned, dependencies, parent_task_id,
-             correlation_id, acceptance_criteria, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+             correlation_id, acceptance_criteria, project_id, workspace_root,
+             created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 task.task_id,
                 task.title,
@@ -553,6 +558,8 @@ class Orchestrator:
                 task.parent_task_id,
                 task.correlation_id,
                 __import__("json").dumps(task.acceptance_criteria),
+                task.project_id,
+                task.workspace_root,
                 task.created_at,
                 task.updated_at,
             ),
@@ -928,6 +935,7 @@ class Orchestrator:
             tools=role_tools + comm_tools,
             resource_tracker=self._resource_tracker,
             resource_governor=self._resource_governor,
+            workspace_root=task.workspace_root,
             context_manager=ContextManager(
                 max_messages=20,
                 max_tokens=self._context_token_budget_for_model(model),
@@ -2182,6 +2190,7 @@ class Orchestrator:
                 resource_tracker=self._resource_tracker,
                 resource_governor=self._resource_governor,
                 artifact_manager=self._artifact_manager,
+                workspace_root=task.workspace_root,
                 context_manager=ContextManager(
                     max_messages=20,
                     max_tokens=self._context_token_budget_for_model(spawn_model),

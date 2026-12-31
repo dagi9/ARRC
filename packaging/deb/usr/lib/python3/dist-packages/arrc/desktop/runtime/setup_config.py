@@ -645,8 +645,6 @@ def ensure_kilo_provider_configured() -> tuple[bool, bool, str]:
 def ensure_kilo_agent_config() -> tuple[bool, bool, str]:
     """Create the global Kilo primary agent that drives ARRC orchestration."""
     agent_path = resolve_kilo_config_path().parent / "agent" / "arrc.md"
-    if agent_path.exists():
-        return True, False, f"Kilo ARRC agent already exists at {agent_path}"
 
     content = f"""---
 description: ARRC orchestrator — plans and delegates work to ARRC agents through the ARRC MCP bridge
@@ -662,7 +660,8 @@ Rules:
 1. Do not edit files or implement code directly unless the user explicitly asks
    for a quick answer rather than delegation.
 2. Turn the user's request into a concise task description and submit it with
-   the ARRC `arrc.submit_task` tool.
+   the ARRC `arrc.submit_task` tool. Always include the current project folder
+   as the `workspace` argument when you know it.
 3. Include project/workspace context when available. If the user has a project
    selected in ARRC, rely on their workspace; otherwise ask for the missing
    context before submitting.
@@ -671,10 +670,12 @@ Rules:
 5. Never claim work completed unless ARRC reports success.
 """
     try:
+        if agent_path.exists() and agent_path.read_text(encoding="utf-8") == content:
+            return True, False, f"Kilo ARRC agent already exists at {agent_path}"
         agent_path.parent.mkdir(parents=True, exist_ok=True)
         agent_path.write_text(content, encoding="utf-8")
         os.chmod(agent_path, 0o600)
-        return True, True, f"Kilo ARRC agent created at {agent_path}"
+        return True, True, f"Kilo ARRC agent updated at {agent_path}"
     except OSError as exc:
         return False, False, f"Failed to create Kilo ARRC agent: {exc}"
 

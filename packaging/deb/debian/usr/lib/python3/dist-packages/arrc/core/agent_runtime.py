@@ -107,10 +107,12 @@ class AgentRuntime:
         context_manager: ContextManager | None = None,
         artifact_manager=None,
         tool_timeout_seconds: float | None = None,
+        workspace_root: str | None = None,
     ) -> None:
         self.agent_id = agent_id
         self.agent_role = agent_role
         self.model_alias = model_alias
+        self.workspace_root = workspace_root
         self.gateway_client = gateway_client
         self.model_router = model_router
         self.modular_mcp = modular_mcp
@@ -557,10 +559,35 @@ class AgentRuntime:
 
         print(f"  [AGENT_RUNTIME] Executing tool: {tool_invocation.tool_name}, args_keys={list(tool_invocation.arguments.keys()) if tool_invocation.arguments else {}}")
         try:
+            # Task-scoped workspace: run bash in the project folder and pass
+            # the workspace root to workspace tools.
+            if self.workspace_root and tool_invocation.tool_name == "bash.execute":
+                from arrc.mcp.modular_server import _bash_result_to_dict
+
+                executor = BashExecutor(
+                    agent_id=self.agent_id,
+                    workspace=self.workspace_root,
+                )
+                args = tool_invocation.arguments or {}
+                result = await executor.execute(
+                    command=args.get("command", ""),
+                    args=args.get("args") or [],
+                    cwd=args.get("cwd"),
+                    env=args.get("env"),
+                    timeout=args.get("timeout", 30.0),
+                    async_mode=bool(args.get("async_mode", False)),
+                )
+                self._tool_calls += 1
+                return _bash_result_to_dict(result)
+
+            params = dict(tool_invocation.arguments or {})
+            if self.workspace_root and tool_invocation.tool_name.startswith("workspace."):
+                params["_workspace_root"] = self.workspace_root
+
             invoke = self.modular_mcp.invoke_tool(
                 module_id="arrc-workspace",
                 tool_name=tool_invocation.tool_name,
-                params=tool_invocation.arguments,
+                params=params,
                 agent_id=self.agent_id,
                 agent_role=self.agent_role,
             )

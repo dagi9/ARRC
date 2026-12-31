@@ -79,6 +79,18 @@ class Database:
         """
         conn = self.connect()
 
+        # Additive task context columns (run regardless of schema version).
+        for column_sql in (
+            "ALTER TABLE tasks ADD COLUMN project_id TEXT",
+            "ALTER TABLE tasks ADD COLUMN workspace_root TEXT",
+        ):
+            try:
+                conn.execute(column_sql)
+                conn.commit()
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    pass
+
         # Get current schema version
         row = conn.execute("PRAGMA user_version").fetchone()
         current_version = row[0] if row else 0

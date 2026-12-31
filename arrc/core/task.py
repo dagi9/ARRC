@@ -78,6 +78,8 @@ class Task:
     execution_id: str | None = None
     acceptance_criteria: list[str] = field(default_factory=list)
     deliverable_refs: list[str] = field(default_factory=list)
+    project_id: str | None = None
+    workspace_root: str | None = None
     created_at: str = field(default_factory=lambda: _now())
     updated_at: str = field(default_factory=lambda: _now())
     completed_at: str | None = None
@@ -100,6 +102,8 @@ class Task:
             "execution_id": self.execution_id,
             "acceptance_criteria": self.acceptance_criteria,
             "deliverable_refs": self.deliverable_refs,
+            "project_id": self.project_id,
+            "workspace_root": self.workspace_root,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "completed_at": self.completed_at,
@@ -124,6 +128,8 @@ class Task:
             execution_id=data.get("execution_id"),
             acceptance_criteria=data.get("acceptance_criteria", []),
             deliverable_refs=data.get("deliverable_refs", []),
+            project_id=data.get("project_id"),
+            workspace_root=data.get("workspace_root"),
             created_at=data.get("created_at", _now()),
             updated_at=data.get("updated_at", _now()),
             completed_at=data.get("completed_at"),

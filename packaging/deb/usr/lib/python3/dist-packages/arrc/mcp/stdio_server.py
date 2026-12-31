@@ -78,6 +78,11 @@ ARR_SUBMIT_TASK_DEFINITION: dict[str, Any] = {
             "priority": {"type": "integer", "description": "Priority (0-100, default 50)"},
             "role": {"type": "string", "description": "Optional required agent role"},
             "model": {"type": "string", "description": "Optional model assignment"},
+            "workspace": {
+                "type": "string",
+                "description": "Absolute path to the active project workspace (Kilo project folder)",
+            },
+            "project_id": {"type": "string", "description": "Optional existing ARRC project ID"},
         },
         "required": ["description"],
     },
@@ -96,6 +101,31 @@ ARR_TASK_STATUS_DEFINITION: dict[str, Any] = {
 }
 
 ARR_TASK_TOOL_DEFINITIONS = [ARR_SUBMIT_TASK_DEFINITION, ARR_TASK_STATUS_DEFINITION]
+
+
+def _resolve_workspace(explicit: str | None = None) -> str:
+    """Resolve the active Kilo workspace path."""
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(str(explicit))
+    cwd = os.getcwd()
+    candidates.append(cwd)
+    env_root = os.environ.get("ARRC_WORKSPACE_ROOT", "")
+    if env_root:
+        candidates.append(env_root)
+    for candidate in candidates:
+        if not candidate:
+            continue
+        path = Path(candidate).expanduser()
+        if not path.is_dir():
+            continue
+        # Prefer the git root when launched from a subdirectory.
+        probe = path.resolve()
+        for parent in [probe, *probe.parents]:
+            if (parent / ".git").exists():
+                return str(parent)
+        return str(probe)
+    return ""
 
 
 def _call_task_bridge(path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -260,7 +290,12 @@ async def handle_request(request: dict[str, Any]) -> dict[str, Any] | None:
                 )
             if tool_name == "arrc.submit_task":
                 try:
-                    res = _call_task_bridge("/task", arguments)
+                    payload = dict(arguments)
+                    if not payload.get("workspace"):
+                        workspace = _resolve_workspace()
+                        if workspace:
+                            payload["workspace"] = workspace
+                    res = _call_task_bridge("/task", payload)
                 except Exception as exc:  # noqa: BLE001
                     return _make_error(req_id, -32603, str(exc))
                 return _make_result(

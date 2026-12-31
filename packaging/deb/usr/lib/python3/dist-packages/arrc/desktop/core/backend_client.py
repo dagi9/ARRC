@@ -159,6 +159,27 @@ class BackendClient(QObject):
         priority = int(payload.get("priority", 50))
         role_required = payload.get("role_required") or payload.get("role")
         model_assigned = payload.get("model_assigned") or payload.get("model")
+        workspace = str(payload.get("workspace") or "").strip()
+        project_id = payload.get("project_id")
+        project_info: dict[str, Any] = {}
+        if workspace and self.db is not None:
+            try:
+                from arrc.desktop.runtime.project_service import ProjectService
+
+                service = ProjectService(db=self.db)
+                project = service.find_by_path(workspace)
+                if project is None:
+                    project = service.create_local_project(
+                        Path(workspace).name, workspace, source="kilo"
+                    )
+                project_id = project.get("project_id") or project_id
+                project_info = {
+                    "project_id": project_id,
+                    "name": project.get("name", ""),
+                    "path": project.get("path", workspace),
+                }
+            except Exception as exc:  # noqa: BLE001
+                raise ValueError(f"Failed to register project workspace: {exc}") from exc
         task = self._run_coro_sync(
             self._create_task_coro(
                 title=title,
@@ -166,9 +187,14 @@ class BackendClient(QObject):
                 priority=priority,
                 role_required=role_required,
                 model_assigned=model_assigned,
+                project_id=project_id,
+                workspace_root=workspace or None,
             )
         )
-        return {"task": task, "task_id": task.get("task_id")}
+        result: dict[str, Any] = {"task": task, "task_id": task.get("task_id")}
+        if project_info:
+            result["project"] = project_info
+        return result
 
     def _get_task_from_bridge(self, task_id: str) -> dict[str, Any]:
         async def _get():
@@ -779,6 +805,8 @@ class BackendClient(QObject):
         dependencies: Optional[list[str]] = None,
         parent_task_id: Optional[str] = None,
         acceptance_criteria: Optional[list[str]] = None,
+        project_id: Optional[str] = None,
+        workspace_root: Optional[str] = None,
     ) -> None:
         """Create a new task through the existing Orchestrator.
 
@@ -802,6 +830,8 @@ class BackendClient(QObject):
                     dependencies=dependencies,
                     parent_task_id=parent_task_id,
                     acceptance_criteria=acceptance_criteria,
+                    project_id=project_id,
+                    workspace_root=workspace_root,
                 )
             )
             self.signals.task_created.emit(result)
@@ -821,6 +851,8 @@ class BackendClient(QObject):
         dependencies: Optional[list[str]] = None,
         parent_task_id: Optional[str] = None,
         acceptance_criteria: Optional[list[str]] = None,
+        project_id: Optional[str] = None,
+        workspace_root: Optional[str] = None,
     ) -> dict[str, Any]:
         """Async coroutine to create a task."""
         if self.orchestrator is None:
@@ -838,6 +870,8 @@ class BackendClient(QObject):
             dependencies=dependencies,
             parent_task_id=parent_task_id,
             acceptance_criteria=acceptance_criteria,
+            project_id=project_id,
+            workspace_root=workspace_root,
         )
         return task.to_dict()
 
