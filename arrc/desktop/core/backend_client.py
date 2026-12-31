@@ -95,6 +95,7 @@ class BackendClient(QObject):
         self._refreshing = False
         self._mutation_lock = threading.Lock()
         self._mutating = False
+        self._task_bridge = None
 
     # ------------------------------------------------------------------
     # Initialization
@@ -122,6 +123,7 @@ class BackendClient(QObject):
             asyncio.run(self._start_orchestrator())
 
             self._initialized = True
+            self._start_task_bridge()
             self.signals.backend_initialized.emit(True)
             logger.info("Desktop backend client initialized",
                         extra={"component": "desktop_backend_client"})
@@ -134,6 +136,50 @@ class BackendClient(QObject):
             self.signals.backend_initialized.emit(False)
             self.signals.connection_error.emit(error_msg)
             return False
+
+    def _start_task_bridge(self) -> None:
+        """Start the localhost bridge used by the ARRC Kilo MCP tool."""
+        try:
+            from arrc.desktop.runtime.task_bridge import LocalTaskBridge
+
+            self._task_bridge = LocalTaskBridge(
+                submit_handler=self._submit_task_from_bridge,
+                status_handler=self._get_task_from_bridge,
+            )
+            self._task_bridge.start()
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Task bridge unavailable",
+                         extra={"component": "desktop_backend_client", "error": str(exc)})
+
+    def _submit_task_from_bridge(self, payload: dict[str, Any]) -> dict[str, Any]:
+        description = str(payload.get("description") or payload.get("prompt") or "").strip()
+        title = str(payload.get("title") or description[:80] or "Kilo task").strip()
+        if not description:
+            raise ValueError("description is required")
+        priority = int(payload.get("priority", 50))
+        role_required = payload.get("role_required") or payload.get("role")
+        model_assigned = payload.get("model_assigned") or payload.get("model")
+        task = self._run_coro_sync(
+            self._create_task_coro(
+                title=title,
+                description=description,
+                priority=priority,
+                role_required=role_required,
+                model_assigned=model_assigned,
+            )
+        )
+        return {"task": task, "task_id": task.get("task_id")}
+
+    def _get_task_from_bridge(self, task_id: str) -> dict[str, Any]:
+        async def _get():
+            if self.orchestrator is None:
+                raise RuntimeError("Orchestrator not available")
+            task = await self.orchestrator.get_task(task_id)
+            if task is None:
+                raise ValueError(f"Task not found: {task_id}")
+            return task.to_dict()
+
+        return self._run_coro_sync(_get())
 
     async def _start_orchestrator(self) -> None:
         """Start the orchestrator on the asyncio loop."""
@@ -973,6 +1019,12 @@ class BackendClient(QObject):
 
     def shutdown(self) -> None:
         """Shut down the backend client and release resources."""
+        try:
+            if self._task_bridge is not None:
+                self._task_bridge.stop()
+                self._task_bridge = None
+        except Exception:  # noqa: BLE001
+            pass
         try:
             if self._loop and not self._loop.is_closed():
                 if self.orchestrator is not None:

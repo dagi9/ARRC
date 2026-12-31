@@ -62,6 +62,67 @@ _stderr_handler.setFormatter(_logging.Formatter(
 _arrc_logger.addHandler(_stderr_handler)
 _arrc_logger.propagate = False
 
+import urllib.error
+import urllib.request
+
+TASK_BRIDGE_URL = os.environ.get("ARRC_TASK_BRIDGE_URL", "http://127.0.0.1:8765")
+
+ARR_SUBMIT_TASK_DEFINITION: dict[str, Any] = {
+    "name": "arrc.submit_task",
+    "description": "Submit an engineering task to the running ARRC orchestrator.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Short task title"},
+            "description": {"type": "string", "description": "Full task description/objective"},
+            "priority": {"type": "integer", "description": "Priority (0-100, default 50)"},
+            "role": {"type": "string", "description": "Optional required agent role"},
+            "model": {"type": "string", "description": "Optional model assignment"},
+        },
+        "required": ["description"],
+    },
+}
+
+ARR_TASK_STATUS_DEFINITION: dict[str, Any] = {
+    "name": "arrc.task_status",
+    "description": "Get the status of an ARRC task by task_id.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "task_id": {"type": "string", "description": "ARRC task ID"},
+        },
+        "required": ["task_id"],
+    },
+}
+
+ARR_TASK_TOOL_DEFINITIONS = [ARR_SUBMIT_TASK_DEFINITION, ARR_TASK_STATUS_DEFINITION]
+
+
+def _call_task_bridge(path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Call the local ARRC Desktop task bridge."""
+    data = json.dumps(payload or {}).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        TASK_BRIDGE_URL.rstrip("/") + path,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST" if data is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=35.0) as resp:
+            return json.loads(resp.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(body)
+        except json.JSONDecodeError:
+            parsed = {"error": body}
+        raise RuntimeError(parsed.get("error", f"HTTP {exc.code}")) from exc
+    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(
+            "ARRC Desktop is not running or the task bridge is unavailable. "
+            "Start ARRC Desktop and try again."
+        ) from exc
+
 logger = _arrc_logger
 
 # ----------------------------------------------------------------------
@@ -160,6 +221,14 @@ async def handle_request(request: dict[str, Any]) -> dict[str, Any] | None:
                                 "inputSchema": td.get("input_schema", {}),
                             }
                         )
+            for td in ARR_TASK_TOOL_DEFINITIONS:
+                tools.append(
+                    {
+                        "name": td.get("name", "unknown"),
+                        "description": td.get("description", ""),
+                        "inputSchema": td.get("input_schema", {}),
+                    }
+                )
             return _make_result(req_id, {"tools": tools})
 
         if method == "tools/call":
@@ -188,6 +257,27 @@ async def handle_request(request: dict[str, Any]) -> dict[str, Any] | None:
                             }
                         ]
                     },
+                )
+            if tool_name == "arrc.submit_task":
+                try:
+                    res = _call_task_bridge("/task", arguments)
+                except Exception as exc:  # noqa: BLE001
+                    return _make_error(req_id, -32603, str(exc))
+                return _make_result(
+                    req_id,
+                    {"content": [{"type": "text", "text": json.dumps(res, default=str, indent=2)}]},
+                )
+            if tool_name == "arrc.task_status":
+                task_id = str(arguments.get("task_id", "")).strip()
+                if not task_id:
+                    return _make_error(req_id, -32602, "task_id is required")
+                try:
+                    res = _call_task_bridge(f"/task/{task_id}")
+                except Exception as exc:  # noqa: BLE001
+                    return _make_error(req_id, -32603, str(exc))
+                return _make_result(
+                    req_id,
+                    {"content": [{"type": "text", "text": json.dumps(res, default=str, indent=2)}]},
                 )
             return _make_error(req_id, -32602, f"Unknown tool: {tool_name}")
 

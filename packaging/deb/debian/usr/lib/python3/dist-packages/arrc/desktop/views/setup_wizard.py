@@ -48,7 +48,9 @@ from arrc.desktop.runtime.setup_config import (
     check_litellm,
     check_redis,
     configure_mcp_server,
+    ensure_kilo_agent_config,
     ensure_kilo_mcp_configured,
+    ensure_kilo_provider_configured,
     is_mcp_configured,
     resolve_kilo_config_path,
     mask_secret,
@@ -763,6 +765,8 @@ class SetupWizard(QDialog):
         configured = is_mcp_configured()
         if not configured:
             configured, _, _ = ensure_kilo_mcp_configured()
+        ensure_kilo_provider_configured()
+        ensure_kilo_agent_config()
         self._state.arrc_mcp_configured = configured
         self._mcp_status = QLabel(
             "● ARRC MCP server is configured in Kilo"
@@ -796,6 +800,8 @@ class SetupWizard(QDialog):
     def _on_configure_mcp(self) -> None:
         """Register the ARRC MCP server in Kilo configuration."""
         configured, changed, message = ensure_kilo_mcp_configured()
+        ensure_kilo_provider_configured()
+        ensure_kilo_agent_config()
         if not configured:
             self._mcp_status.setText(f"● Failed to configure MCP: {message}")
             self._mcp_status.setStyleSheet(

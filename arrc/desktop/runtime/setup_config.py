@@ -596,6 +596,89 @@ def is_mcp_configured(mcp_name: str = "arrc") -> bool:
     return bool(command and args)
 
 
+KILO_ARR_MODEL_ID = "nim/nemotron-3.5-super-vl-120b-a12b"
+KILO_ARR_PROVIDER_ID = "arrc"
+KILO_ARR_AGENT_MODEL = f"{KILO_ARR_PROVIDER_ID}/{KILO_ARR_MODEL_ID}"
+
+
+def ensure_kilo_provider_configured() -> tuple[bool, bool, str]:
+    """Ensure Kilo has a LiteLLM-backed ARRC provider/model configured."""
+    config = read_kilo_config()
+    provider = config.get("provider")
+    if not isinstance(provider, dict):
+        provider = {}
+
+    arrc_provider = provider.get(KILO_ARR_PROVIDER_ID)
+    if not isinstance(arrc_provider, dict):
+        arrc_provider = {}
+    options = arrc_provider.get("options")
+    if not isinstance(options, dict):
+        options = {}
+    options["baseURL"] = "http://localhost:4000/v1"
+    token = load_secrets_env().get("LITELLM_MASTER_KEY", "")
+    if token:
+        options["apiKey"] = token
+    elif not options.get("apiKey"):
+        options["apiKey"] = "local"
+    arrc_provider["options"] = options
+
+    models = arrc_provider.get("models")
+    if not isinstance(models, dict):
+        models = {}
+    models.setdefault(KILO_ARR_MODEL_ID, {"name": "ARRC Orchestrator"})
+    arrc_provider["models"] = models
+    provider[KILO_ARR_PROVIDER_ID] = arrc_provider
+    config["provider"] = provider
+
+    changed = True
+    existing = read_kilo_config()
+    if existing.get("provider", {}).get(KILO_ARR_PROVIDER_ID) == arrc_provider:
+        changed = False
+    if changed:
+        try:
+            write_kilo_config(config)
+        except Exception as exc:  # noqa: BLE001
+            return False, False, f"Failed to configure Kilo ARRC provider: {exc}"
+    return True, changed, f"ARRC provider configured ({KILO_ARR_PROVIDER_ID}/{KILO_ARR_MODEL_ID})"
+
+
+def ensure_kilo_agent_config() -> tuple[bool, bool, str]:
+    """Create the global Kilo primary agent that drives ARRC orchestration."""
+    agent_path = resolve_kilo_config_path().parent / "agent" / "arrc.md"
+    if agent_path.exists():
+        return True, False, f"Kilo ARRC agent already exists at {agent_path}"
+
+    content = f"""---
+description: ARRC orchestrator — plans and delegates work to ARRC agents through the ARRC MCP bridge
+mode: primary
+model: {KILO_ARR_AGENT_MODEL}
+---
+
+You are the ARRC Orchestrator agent inside Kilo. You are the user's single
+prompt interface for ARRC. Your job is to understand the user's objective and
+delegate it to ARRC agents — not to implement the work yourself.
+
+Rules:
+1. Do not edit files or implement code directly unless the user explicitly asks
+   for a quick answer rather than delegation.
+2. Turn the user's request into a concise task description and submit it with
+   the ARRC `arrc.submit_task` tool.
+3. Include project/workspace context when available. If the user has a project
+   selected in ARRC, rely on their workspace; otherwise ask for the missing
+   context before submitting.
+4. After submitting, report the returned task ID and check progress with
+   `arrc.task_status` when appropriate.
+5. Never claim work completed unless ARRC reports success.
+"""
+    try:
+        agent_path.parent.mkdir(parents=True, exist_ok=True)
+        agent_path.write_text(content, encoding="utf-8")
+        os.chmod(agent_path, 0o600)
+        return True, True, f"Kilo ARRC agent created at {agent_path}"
+    except OSError as exc:
+        return False, False, f"Failed to create Kilo ARRC agent: {exc}"
+
+
 def ensure_kilo_mcp_configured(mcp_name: str = "arrc") -> tuple[bool, bool, str]:
     """Ensure the ARRC MCP entry exists in the active Kilo configuration.
 
