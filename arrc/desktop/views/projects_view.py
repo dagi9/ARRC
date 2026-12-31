@@ -3,6 +3,11 @@
 Integrates with NG2 PIS (Project Intelligence System) to display
 project overview, codebase model, architecture, tests, and
 engineering knowledge.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Minimal card usage
+- Restrained accent colors
 """
 
 from __future__ import annotations
@@ -15,31 +20,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from arrc.desktop.adapters.pis_adapter import PISAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.data_table import DataTable
 from arrc.desktop.widgets.components.status_badge import StatusBadge
@@ -71,12 +52,14 @@ class ProjectsView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Projects")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Project intelligence — integrates with PIS")
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
@@ -84,7 +67,7 @@ class ProjectsView(QWidget):
         layout.addLayout(header)
         layout.addWidget(subtitle)
 
-        # Projects list
+        # Projects list (single card)
         projects_card = QFrame()
         projects_card.setObjectName("projects_card")
         projects_card.setStyleSheet(
@@ -92,7 +75,7 @@ class ProjectsView(QWidget):
             QFrame#projects_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -101,7 +84,9 @@ class ProjectsView(QWidget):
         p_layout.setSpacing(SPACE_MD_PX)
 
         p_title = QLabel("Projects")
-        p_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        p_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         p_layout.addWidget(p_title)
 
         self._projects_table = DataTable(
@@ -113,7 +98,7 @@ class ProjectsView(QWidget):
 
         layout.addWidget(projects_card)
 
-        # Project detail
+        # Project detail (compact, below list)
         detail_card = QFrame()
         detail_card.setObjectName("project_detail_card")
         detail_card.setStyleSheet(
@@ -121,7 +106,7 @@ class ProjectsView(QWidget):
             QFrame#project_detail_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -130,7 +115,9 @@ class ProjectsView(QWidget):
         detail_layout.setSpacing(SPACE_MD_PX)
 
         detail_title = QLabel("Project Details")
-        detail_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        detail_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         detail_layout.addWidget(detail_title)
 
         self._detail_content = QVBoxLayout()
@@ -234,7 +221,9 @@ class ProjectsView(QWidget):
         name_row = QHBoxLayout()
         name_row.addWidget(QLabel("Name:"))
         name_val = QLabel(name)
-        name_val.setStyleSheet(f"color: {ACCENT_PRIMARY}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        name_val.setStyleSheet(
+            f"color: {ACCENT_PRIMARY}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         name_row.addWidget(name_val)
         name_row.addStretch()
         self._detail_content.addLayout(name_row)
@@ -245,7 +234,7 @@ class ProjectsView(QWidget):
         lang_val = QLabel(language)
         lang_val.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-family: monospace;")
         lang_row.addWidget(lang_val)
-        lang_row.addSpacing(SPACE_LG_PX)
+        lang_row.addSpacing(SPACE_MD_PX)
         lang_row.addWidget(QLabel("Status:"))
         status_badge = StatusBadge(status)
         lang_row.addWidget(status_badge)
@@ -254,7 +243,9 @@ class ProjectsView(QWidget):
 
         # Codebase model
         cb_title = QLabel("Codebase Model")
-        cb_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        cb_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         self._detail_content.addWidget(cb_title)
 
         cb_data = self.pis.get_codebase_model(pid)
@@ -264,16 +255,18 @@ class ProjectsView(QWidget):
 
         cb_row = QHBoxLayout()
         cb_row.addWidget(QLabel(f"Modules: {len(modules)}"))
-        cb_row.addSpacing(SPACE_LG_PX)
+        cb_row.addSpacing(SPACE_MD_PX)
         cb_row.addWidget(QLabel(f"Dependencies: {len(deps)}"))
-        cb_row.addSpacing(SPACE_LG_PX)
+        cb_row.addSpacing(SPACE_MD_PX)
         cb_row.addWidget(QLabel(f"Symbols: {len(symbols)}"))
         cb_row.addStretch()
         self._detail_content.addLayout(cb_row)
 
         # Intelligence health
         health_title = QLabel("Intelligence Health")
-        health_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        health_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         self._detail_content.addWidget(health_title)
 
         health = self.pis.get_intelligence_health(pid)
@@ -284,7 +277,7 @@ class ProjectsView(QWidget):
         health_row.addWidget(QLabel("Freshness:"))
         freshness_badge = StatusBadge(freshness)
         health_row.addWidget(freshness_badge)
-        health_row.addSpacing(SPACE_LG_PX)
+        health_row.addSpacing(SPACE_MD_PX)
         health_row.addWidget(QLabel("Last Indexed:"))
         health_row.addWidget(QLabel(str(last_indexed)[:16]))
         health_row.addStretch()
@@ -292,7 +285,9 @@ class ProjectsView(QWidget):
 
         # Engineering decisions
         dec_title = QLabel("Engineering Decisions")
-        dec_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        dec_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         self._detail_content.addWidget(dec_title)
 
         decisions = self.pis.get_engineering_decisions(pid)

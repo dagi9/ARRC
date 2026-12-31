@@ -7,6 +7,11 @@ Displays:
 1. Change-set inspection (files changed, conflicts, integration status)
 2. Verification center (plans, gates, evidence, remediation)
 3. Deliverable acceptance (created, integrated, verified, accepted)
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Tabbed sub-sections
+- Minimal card usage
 """
 
 from __future__ import annotations
@@ -20,33 +25,7 @@ from arrc.desktop.adapters.cefs_adapter import CEFSAdapter
 from arrc.desktop.adapters.ewis_adapter import EWISAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    FONT_WEIGHT_BOLD,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.data_table import DataTable
 from arrc.desktop.widgets.components.evidence_reference import EvidenceReference
@@ -78,12 +57,14 @@ class DeliverablesQAView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Deliverables & QA")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Change sets and verification — integrates with EWIS and CEFS")
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
@@ -98,15 +79,15 @@ class DeliverablesQAView(QWidget):
             QTabWidget::pane {{
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
                 background-color: {BG_CARD};
-                border-radius: 8px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             QTabBar::tab {{
-                background-color: #1E2A47;
+                background-color: {BG_HOVER};
                 color: {FG_TEXT_MUTED};
                 padding: {SPACE_SM_PX} {SPACE_MD_PX};
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                margin-right: 2px;
+                border-top-left-radius: {BORDER_RADIUS_SM};
+                border-top-right-radius: {BORDER_RADIUS_SM};
+                margin-right: {SPACE_XS_PX};
             }}
             QTabBar::tab:selected {{
                 background-color: {ACCENT_PRIMARY};
@@ -136,7 +117,9 @@ class DeliverablesQAView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Change Sets")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         self._changesets_table = DataTable(
@@ -154,27 +137,17 @@ class DeliverablesQAView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Verification Center")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
-        # Evidence references grid
-        self._evidence_grid = QFrame()
-        self._evidence_grid.setObjectName("evidence_grid")
-        self._evidence_grid.setStyleSheet(
-            f"""
-            QFrame#evidence_grid {{
-                background-color: #1E2A47;
-                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 8px;
-            }}
-            """
-        )
-        ev_layout = QVBoxLayout(self._evidence_grid)
-        ev_layout.setContentsMargins(16, 14, 16, 14)
-        ev_layout.setSpacing(SPACE_MD_PX)
-
+        # Evidence table (replaces evidence grid card)
         ev_title = QLabel("Verification Evidence")
-        ev_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        ev_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        ev_layout = QVBoxLayout()
         ev_layout.addWidget(ev_title)
 
         self._evidence_table = DataTable(
@@ -182,8 +155,7 @@ class DeliverablesQAView(QWidget):
             row_height=36,
         )
         ev_layout.addWidget(self._evidence_table)
-
-        layout.addWidget(self._evidence_grid)
+        layout.addLayout(ev_layout)
 
         return widget
 
@@ -194,7 +166,9 @@ class DeliverablesQAView(QWidget):
         layout.setSpacing(SPACE_MD_PX)
 
         title = QLabel("Deliverables")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         layout.addWidget(title)
 
         self._deliverables_table = DataTable(

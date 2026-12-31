@@ -1,10 +1,11 @@
-# ARRC 2.3.0 — Autonomous Multi-Agent Execution Framework
+# ARRC 2.3.2 — Autonomous Multi-Agent Execution Framework
 
-ARRC 2.3 is a functional, persistent, dependency-aware multi-agent execution
-system. It receives a user objective, decomposes it into actionable subtasks,
-assigns suitable agents, executes tasks through authorized tools, manages
-dependencies, persists artifacts, independently verifies outputs through QA,
-recovers from failures, and delivers a consolidated result.
+ARRC 2.3.2 is a functional, persistent, dependency-aware multi-agent execution
+system with a redesigned Desktop Engineering Command Center. It receives a
+user objective, decomposes it into actionable subtasks, assigns suitable
+agents, executes tasks through authorized tools, manages dependencies,
+persists artifacts, independently verifies outputs through QA, recovers from
+failures, and delivers a consolidated result.
 
 **License:** Apache License 2.0 (see `LICENSE`)
 

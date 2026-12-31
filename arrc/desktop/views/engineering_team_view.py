@@ -9,6 +9,12 @@ Displays:
 3. Agent reasoning and activity
 4. Collaboration view (M-Ma'ed integration)
 5. Agent controls (backend-authorized only)
+
+Linear-inspired layout:
+- Compact status row instead of oversized metric cards
+- Minimal card usage
+- Tight spacing
+- Clean typography
 """
 
 from __future__ import annotations
@@ -29,33 +35,7 @@ from arrc.desktop.adapters.awe_adapter import AWEAdapter
 from arrc.desktop.adapters.mmaed_adapter import MMaedAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    FONT_WEIGHT_BOLD,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.agent_identity_panel import AgentIdentityPanel
 from arrc.desktop.widgets.components.data_table import DataTable
@@ -77,6 +57,7 @@ class EngineeringTeamView(QWidget):
         self.mmaed = MMaedAdapter()
 
         self._selected_agent_id: Optional[str] = None
+        self._agents: list[dict] = []
         self._setup_ui()
         self._connect_signals()
         self._start_refresh()
@@ -93,55 +74,43 @@ class EngineeringTeamView(QWidget):
         # Header
         header = QHBoxLayout()
         title = QLabel("Engineering Team")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Agent operations — integrates with ACS, ACTIS, and M-Ma'ed")
-        subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+        subtitle.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};"
+        )
         header.addWidget(title)
         header.addStretch()
         layout.addLayout(header)
         layout.addWidget(subtitle)
 
-        # Agent overview row
-        overview_card = QFrame()
-        overview_card.setObjectName("overview_card")
-        overview_card.setStyleSheet(
-            f"""
-            QFrame#overview_card {{
-                background-color: {BG_CARD};
-                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
-            }}
-            """
-        )
-        overview_layout = QVBoxLayout(overview_card)
-        overview_layout.setContentsMargins(16, 14, 16, 14)
-        overview_layout.setSpacing(SPACE_MD_PX)
+        # Agent overview row (compact status strip, not a card)
+        overview_row = QHBoxLayout()
+        overview_row.setSpacing(SPACE_MD_PX)
 
-        ov_title = QLabel("Team Overview")
-        ov_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        overview_layout.addWidget(ov_title)
+        self._active_agents = self._status_item("Active", "0", ACCENT_PRIMARY)
+        self._idle_agents = self._status_item("Idle", "0", "#6B7280")
+        self._blocked_agents = self._status_item("Blocked", "0", ACCENT_WARNING)
+        self._failed_agents = self._status_item("Failed", "0", ACCENT_ERROR)
+        self._completed_agents = self._status_item("Completed", "0", ACCENT_SUCCESS)
 
-        # Status summary metrics
-        metrics_row = QHBoxLayout()
-        self._active_agents = self._metric_item("Active", "0", ACCENT_PRIMARY)
-        self._idle_agents = self._metric_item("Idle", "0", "#6B7280")
-        self._blocked_agents = self._metric_item("Blocked", "0", ACCENT_WARNING)
-        self._failed_agents = self._metric_item("Failed", "0", ACCENT_ERROR)
-        self._completed_agents = self._metric_item("Completed", "0", ACCENT_SUCCESS)
-        metrics_row.addWidget(self._active_agents)
-        metrics_row.addWidget(self._idle_agents)
-        metrics_row.addWidget(self._blocked_agents)
-        metrics_row.addWidget(self._failed_agents)
-        metrics_row.addWidget(self._completed_agents)
-        metrics_row.addStretch()
-        overview_layout.addLayout(metrics_row)
+        overview_row.addWidget(self._active_agents)
+        overview_row.addWidget(self._idle_agents)
+        overview_row.addWidget(self._blocked_agents)
+        overview_row.addWidget(self._failed_agents)
+        overview_row.addWidget(self._completed_agents)
+        overview_row.addStretch()
+
+        layout.addLayout(overview_row)
 
         # Agent cap notice
         cap_label = QLabel("Seven-agent maximum (including Orchestrator) — enforced by ResourceGovernor")
-        cap_label.setStyleSheet(f"color: {FG_TEXT_DIM}; font-size: {FONT_SIZE_SM};")
-        overview_layout.addWidget(cap_label)
-
-        layout.addWidget(overview_card)
+        cap_label.setStyleSheet(
+            f"color: {FG_TEXT_DIM}; font-size: {FONT_SIZE_SM};"
+        )
+        layout.addWidget(cap_label)
 
         # Agents list + detail
         split = QHBoxLayout()
@@ -155,7 +124,7 @@ class EngineeringTeamView(QWidget):
             QFrame#agents_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -164,7 +133,9 @@ class EngineeringTeamView(QWidget):
         agents_layout.setSpacing(SPACE_MD_PX)
 
         agents_title = QLabel("Agents")
-        agents_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        agents_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         agents_layout.addWidget(agents_title)
 
         self._agents_table = DataTable(
@@ -201,7 +172,7 @@ class EngineeringTeamView(QWidget):
             QFrame#agent_detail_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -210,7 +181,9 @@ class EngineeringTeamView(QWidget):
         detail_layout.setSpacing(SPACE_MD_PX)
 
         detail_title = QLabel("Agent Details")
-        detail_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        detail_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         detail_layout.addWidget(detail_title)
 
         self._identity_panel = AgentIdentityPanel()
@@ -218,7 +191,9 @@ class EngineeringTeamView(QWidget):
 
         # Activity section
         act_title = QLabel("Recent Activity")
-        act_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        act_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         detail_layout.addWidget(act_title)
 
         self._activity_table = DataTable(
@@ -228,36 +203,34 @@ class EngineeringTeamView(QWidget):
         detail_layout.addWidget(self._activity_table)
 
         self._detail_empty = QLabel("Select an agent to view its configuration and activity.")
-        self._detail_empty.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};")
+        self._detail_empty.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};"
+        )
         detail_layout.addWidget(self._detail_empty)
 
         split.addWidget(detail_card, stretch=1)
 
         layout.addLayout(split)
 
-    def _metric_item(self, label: str, value: str, color: str) -> QWidget:
-        """Create a metric display item."""
-        widget = QFrame()
-        widget.setStyleSheet(
-            f"""
-            QFrame {{
-                background-color: #1E2A47;
-                border-radius: 8px;
-            }}
-            """
-        )
-        wl = QVBoxLayout(widget)
-        wl.setContentsMargins(12, 10, 12, 10)
-        wl.setSpacing(4)
+    def _status_item(self, label: str, value: str, color: str) -> QWidget:
+        """Create a compact status metric item."""
+        widget = QWidget()
+        widget_layout = QVBoxLayout(widget)
+        widget_layout.setContentsMargins(0, 0, 0, 0)
+        widget_layout.setSpacing(SPACE_XS_PX)
 
         lab = QLabel(label)
-        lab.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-weight: {FONT_WEIGHT_MEDIUM};")
-        wl.addWidget(lab)
+        lab.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_XS}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
+        widget_layout.addWidget(lab)
 
         val = QLabel(value)
-        val.setStyleSheet(f"color: {color}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_BOLD};")
+        val.setStyleSheet(
+            f"color: {color}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_BOLD};"
+        )
         val.setObjectName("metric_value")
-        wl.addWidget(val)
+        widget_layout.addWidget(val)
 
         widget._value_label = val  # type: ignore[attr-defined]
         return widget
@@ -269,6 +242,19 @@ class EngineeringTeamView(QWidget):
     def _connect_signals(self) -> None:
         if self.signals is None:
             return
+        self.signals.agents_loaded.connect(self.on_agents_loaded)
+        self.signals.agents_error.connect(self.on_agents_error)
+
+    @Slot(list)
+    def on_agents_loaded(self, agents: list) -> None:
+        """Handle agents data from backend."""
+        self._agents = list(agents)
+        self._populate_agents(agents)
+
+    @Slot(str)
+    def on_agents_error(self, error: str) -> None:
+        """Handle agents load error."""
+        pass
 
     # ------------------------------------------------------------------
     # Refresh
@@ -284,13 +270,8 @@ class EngineeringTeamView(QWidget):
         if self.backend_client is None:
             return
 
-        # Fetch agents from backend
-        try:
-            agents = self.backend_client.list_agents()
-            if isinstance(agents, list):
-                self._populate_agents(agents)
-        except Exception:
-            pass
+        # Trigger full backend refresh - agents arrive via signals
+        self.backend_client.refresh()
 
     def _populate_agents(self, agents: list[dict]) -> None:
         """Populate the agents table and status metrics."""
@@ -335,20 +316,13 @@ class EngineeringTeamView(QWidget):
             return
 
         agent_id_prefix = row_data[0]
-        # Re-fetch agents to find full ID
-        if self.backend_client is None:
-            return
-
-        try:
-            agents = self.backend_client.list_agents()
-            for agent in agents:
-                aid = str(agent.get("agent_id", ""))
-                if aid.startswith(agent_id_prefix):
-                    self._selected_agent_id = aid
-                    self._show_agent_detail(agent)
-                    break
-        except Exception:
-            pass
+        # Find the full agent from locally cached agents
+        for agent in self._agents:
+            aid = str(agent.get("agent_id", ""))
+            if aid.startswith(agent_id_prefix):
+                self._selected_agent_id = aid
+                self._show_agent_detail(agent)
+                break
 
     def _show_agent_detail(self, agent: dict) -> None:
         self._detail_empty.hide()

@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from arrc.desktop.core.signals import BackendSignals
 from arrc.desktop.runtime.runtime_supervisor import RuntimeSupervisor
+from arrc.desktop.runtime.dependency_manager import DependencyCategory
 from arrc.desktop.runtime.setup_config import (
     PROJECT_ROOT,
     SECRETS_ENV_PATH,
@@ -56,7 +57,7 @@ from arrc.desktop.runtime.setup_config import (
     set_nvidia_api_key,
 )
 from arrc.desktop.styles.theme import Theme
-from arrc.desktop.styles.tokens import *  # noqa: F401,F403
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 
 
 class _RevealingLineEdit(QLineEdit):
@@ -124,6 +125,7 @@ class SetupWizard(QDialog):
         self._stages: list[tuple[str, str]] = [
             ("welcome", "Welcome & Environment Check"),
             ("credentials", "NVIDIA NIM Credentials"),
+            ("bootstrap", "Automated Bootstrap"),
             ("lite_llm", "LiteLLM Configuration"),
             ("runtime", "Runtime Dependencies"),
             ("kilo", "Kilo Installation"),
@@ -242,6 +244,8 @@ class SetupWizard(QDialog):
             self._render_welcome()
         elif stage_id == "credentials":
             self._render_credentials()
+        elif stage_id == "bootstrap":
+            self._render_bootstrap()
         elif stage_id == "lite_llm":
             self._render_lite_llm()
         elif stage_id == "runtime":
@@ -347,6 +351,113 @@ class SetupWizard(QDialog):
         layout.addWidget(self._key_status)
 
         layout.addStretch()
+
+    def _render_bootstrap(self) -> None:
+        """Render the automated bootstrap stage."""
+        layout = self._content_layout
+
+        title = QLabel("Automated Dependency Bootstrap")
+        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        layout.addWidget(title)
+
+        desc = QLabel(
+            "ARRC will automatically detect and install mandatory runtime "
+            "dependencies (Redis, LiteLLM) on Debian-based systems. For other "
+            "distributions, manual installation instructions will be provided."
+        )
+        desc.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};")
+        desc.setWordWrap(True)
+        layout.addWidget(desc)
+        layout.addSpacing(16)
+
+        # Progress bar for bootstrap
+        self._bootstrap_progress = QProgressBar()
+        self._bootstrap_progress.setRange(0, 100)
+        self._bootstrap_progress.setValue(0)
+        self._bootstrap_progress.setTextVisible(True)
+        self._bootstrap_progress.setStyleSheet(f"QProgressBar::chunk {{ background-color: {ACCENT_PRIMARY}; }}")
+        layout.addWidget(self._bootstrap_progress)
+
+        self._bootstrap_status = QLabel("Ready to start bootstrap...")
+        self._bootstrap_status.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+        layout.addWidget(self._bootstrap_status)
+
+        self._bootstrap_details = QVBoxLayout()
+        layout.addLayout(self._bootstrap_details)
+        layout.addStretch()
+
+        # Start bootstrap automatically
+        QTimer.singleShot(100, self._start_bootstrap)
+
+    def _start_bootstrap(self) -> None:
+        """Start the automated bootstrap process."""
+        if self.runtime_supervisor is None:
+            self._bootstrap_status.setText("Runtime Supervisor not available")
+            self._bootstrap_status.setStyleSheet(f"color: {ACCENT_ERROR}; font-size: {FONT_SIZE_SM};")
+            return
+
+        self._bootstrap_status.setText("Starting bootstrap...")
+        self._bootstrap_progress.setValue(0)
+
+        # Clear details
+        while self._bootstrap_details.count():
+            child = self._bootstrap_details.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+
+        def progress_callback(step: str, progress: int):
+            self._bootstrap_progress.setValue(progress)
+            self._bootstrap_status.setText(step)
+
+            # Add to details
+            row = QHBoxLayout()
+            dot = QLabel("●")
+            dot.setStyleSheet(f"color: {ACCENT_PRIMARY}; font-weight: bold;")
+            row.addWidget(dot)
+
+            name = QLabel(step)
+            name.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_SM};")
+            row.addWidget(name)
+
+            prog = QLabel(f"{progress}%")
+            prog.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+            row.addWidget(prog)
+            row.addStretch()
+            self._bootstrap_details.addLayout(row)
+
+        def completed_callback(success: bool, report: dict):
+            if success:
+                self._bootstrap_status.setText("Bootstrap completed successfully!")
+                self._bootstrap_status.setStyleSheet(f"color: {ACCENT_SUCCESS}; font-size: {FONT_SIZE_SM};")
+                self._bootstrap_progress.setValue(100)
+
+                # Update state
+                self._state.redis_available = report.get("final_health", {}).get("details", {}).get("redis-server", {}).get("status") in ("healthy", "installed")
+                self._state.litellm_available = report.get("final_health", {}).get("details", {}).get("litellm", {}).get("status") in ("healthy", "installed")
+
+                # Auto-advance after delay
+                QTimer.singleShot(1500, self._on_next)
+            else:
+                self._bootstrap_status.setText(f"Bootstrap failed: {report.get('error', 'Unknown error')}")
+                self._bootstrap_status.setStyleSheet(f"color: {ACCENT_ERROR}; font-size: {FONT_SIZE_SM};")
+
+                # Show errors
+                for error in report.get("errors", []):
+                    row = QHBoxLayout()
+                    dot = QLabel("●")
+                    dot.setStyleSheet(f"color: {ACCENT_ERROR}; font-weight: bold;")
+                    row.addWidget(dot)
+
+                    name = QLabel(error)
+                    name.setStyleSheet(f"color: {ACCENT_ERROR}; font-size: {FONT_SIZE_SM};")
+                    row.addWidget(name)
+                    row.addStretch()
+                    self._bootstrap_details.addLayout(row)
+
+        self.runtime_supervisor.run_bootstrap(
+            interactive=True,
+            progress_callback=progress_callback
+        )
 
     def _render_lite_llm(self) -> None:
         """Render the LiteLLM configuration stage."""
@@ -613,47 +724,104 @@ class SetupWizard(QDialog):
             if child.widget():
                 child.widget().deleteLater()
 
-        redis_check = check_redis(self._state.redis_host, self._state.redis_port)
-        self._state.redis_available = redis_check.available
+        # Use dependency manager for comprehensive checks
+        if self.runtime_supervisor is not None:
+            deps = self.runtime_supervisor.check_all_dependencies()
+            mandatory = [
+                "python3", "python3-yaml", "redis-server", "python3-pip",
+                "pyyaml", "litellm", "pyside6"
+            ]
 
-        row = QHBoxLayout()
-        row.setSpacing(12)
+            for dep_name in mandatory:
+                health = deps.get(dep_name)
+                if health is None:
+                    continue
 
-        dot = QLabel("●")
-        dot.setStyleSheet(f"color: {ACCENT_SUCCESS if redis_check.available else ACCENT_ERROR}; font-weight: bold;")
-        row.addWidget(dot)
+                # Determine if this dependency is critical for current distribution
+                is_critical = health.spec.category in (
+                    DependencyCategory.MANDATORY_SYSTEM,
+                    DependencyCategory.MANDATORY_APP,
+                    DependencyCategory.OPTIONAL_INTEGRATION if health.spec.name in ("litellm", "pyside6") else None
+                )
 
-        name = QLabel("Redis")
-        name.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
-        row.addWidget(name)
+                status = health.status.value
+                is_ok = health.is_satisfied
 
-        detail = QLabel(redis_check.detail)
-        detail.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
-        row.addWidget(detail)
-        row.addStretch()
-        self._runtime_results.addLayout(row)
+                row = QHBoxLayout()
+                row.setSpacing(12)
 
-        # LiteLLM check
-        row2 = QHBoxLayout()
-        row2.setSpacing(12)
+                dot = QLabel("●")
+                if is_ok:
+                    dot.setStyleSheet(f"color: {ACCENT_SUCCESS}; font-weight: bold;")
+                elif status == "missing":
+                    dot.setStyleSheet(f"color: {ACCENT_ERROR}; font-weight: bold;")
+                else:
+                    dot.setStyleSheet(f"color: {ACCENT_WARNING}; font-weight: bold;")
+                row.addWidget(dot)
 
-        dot2 = QLabel("●")
-        dot2.setStyleSheet(f"color: {ACCENT_SUCCESS if self._state.litellm_available else ACCENT_ERROR}; font-weight: bold;")
-        row2.addWidget(dot2)
+                name = QLabel(health.spec.display_name)
+                name.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
+                row.addWidget(name)
 
-        name2 = QLabel("LiteLLM")
-        name2.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
-        row2.addWidget(name2)
+                version = health.installed_version or health.detected_version or "—"
+                detail_text = f"{status.replace('_', ' ').title()} • v{version}" if version != "—" else status.replace('_', ' ').title()
+                if health.error_message:
+                    detail_text += f" • {health.error_message[:50]}"
 
-        detail2 = QLabel(
-            f"Reachable at {self._state.litellm_base_url}"
-            if self._state.litellm_available
-            else f"Not reachable at {self._state.litellm_base_url}"
-        )
-        detail2.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
-        row2.addWidget(detail2)
-        row2.addStretch()
-        self._runtime_results.addLayout(row2)
+                detail = QLabel(detail_text)
+                detail.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+                row.addWidget(detail)
+                row.addStretch()
+                self._runtime_results.addLayout(row)
+
+                # Update state
+                if health.spec.name == "redis-server":
+                    self._state.redis_available = is_ok
+                elif health.spec.name == "litellm":
+                    self._state.litellm_available = is_ok
+        else:
+            # Fallback to old checks
+            redis_check = check_redis(self._state.redis_host, self._state.redis_port)
+            self._state.redis_available = redis_check.available
+
+            row = QHBoxLayout()
+            row.setSpacing(12)
+
+            dot = QLabel("●")
+            dot.setStyleSheet(f"color: {ACCENT_SUCCESS if redis_check.available else ACCENT_ERROR}; font-weight: bold;")
+            row.addWidget(dot)
+
+            name = QLabel("Redis")
+            name.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
+            row.addWidget(name)
+
+            detail = QLabel(redis_check.detail)
+            detail.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+            row.addWidget(detail)
+            row.addStretch()
+            self._runtime_results.addLayout(row)
+
+            # LiteLLM check
+            row2 = QHBoxLayout()
+            row2.setSpacing(12)
+
+            dot2 = QLabel("●")
+            dot2.setStyleSheet(f"color: {ACCENT_SUCCESS if self._state.litellm_available else ACCENT_ERROR}; font-weight: bold;")
+            row2.addWidget(dot2)
+
+            name2 = QLabel("LiteLLM")
+            name2.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
+            row2.addWidget(name2)
+
+            detail2 = QLabel(
+                f"Reachable at {self._state.litellm_base_url}"
+                if self._state.litellm_available
+                else f"Not reachable at {self._state.litellm_base_url}"
+            )
+            detail2.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+            row2.addWidget(detail2)
+            row2.addStretch()
+            self._runtime_results.addLayout(row2)
 
     def _refresh_kilo_status(self) -> None:
         kilo_installed = check_kilo_installation().available
@@ -685,35 +853,95 @@ class SetupWizard(QDialog):
             if child.widget():
                 child.widget().deleteLater()
 
-        checks = [
-            ("NVIDIA NIM API Key", self._state.nvidia_api_key_configured, "Configured" if self._state.nvidia_api_key_configured else "Missing"),
-            ("LiteLLM", self._state.litellm_available, "Available" if self._state.litellm_available else "Unavailable"),
-            ("Redis", self._state.redis_available, "Available" if self._state.redis_available else "Unavailable"),
-            ("Kilo CLI", self._state.kilo_installed, "Detected" if self._state.kilo_installed else "Not detected"),
-            ("MCP Integration", self._state.arrc_mcp_configured, "Configured" if self._state.arrc_mcp_configured else "Not configured"),
-        ]
+        # Use dependency manager for comprehensive final verification
+        mandatory_ok = True
+        optional_items = []
 
-        all_pass = all(c[1] for c in checks)
+        if self.runtime_supervisor is not None:
+            summary = self.runtime_supervisor.get_dependency_health_summary()
+            mandatory_ok = summary.get("overall_ready", False)
 
-        for name, passed, detail in checks:
-            row = QHBoxLayout()
-            row.setSpacing(12)
+            # Build detailed checks from dependency health
+            for dep_name, detail in summary.get("details", {}).items():
+                status = detail.get("status", "unknown")
+                is_ok = status in ("healthy", "installed", "version_supported", "version_detected", "running")
+                display_name = detail.get("display_name", dep_name)
+                category = detail.get("category", "unknown")
+                version = detail.get("installed_version") or detail.get("detected_version") or "—"
+                error = detail.get("error_message", "")
 
-            dot = QLabel("●")
-            dot.setStyleSheet(f"color: {ACCENT_SUCCESS if passed else ACCENT_ERROR}; font-weight: bold;")
-            row.addWidget(dot)
+                detail_text = f"{status.replace('_', ' ').title()} • v{version}"
+                if error:
+                    detail_text += f" • {error[:50]}"
 
-            name_lbl = QLabel(name)
-            name_lbl.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
-            row.addWidget(name_lbl)
+                # Only mandatory deps affect overall pass
+                is_mandatory = category in ("mandatory_system", "mandatory_app")
 
-            detail_lbl = QLabel(detail)
-            detail_lbl.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
-            row.addWidget(detail_lbl)
-            row.addStretch()
-            self._verify_results.addLayout(row)
+                checks = [
+                    (display_name, is_ok, detail_text, is_mandatory)
+                ]
 
-        self._state.setup_complete = all_pass
+                for check_name, passed, check_detail, is_critical in checks:
+                    row = QHBoxLayout()
+                    row.setSpacing(12)
+
+                    dot = QLabel("●")
+                    if passed:
+                        dot.setStyleSheet(f"color: {ACCENT_SUCCESS}; font-weight: bold;")
+                    elif is_critical:
+                        dot.setStyleSheet(f"color: {ACCENT_ERROR}; font-weight: bold;")
+                    else:
+                        dot.setStyleSheet(f"color: {ACCENT_WARNING}; font-weight: bold;")
+                    row.addWidget(dot)
+
+                    name_lbl = QLabel(f"{check_name} ({category.replace('_', ' ').title()})")
+                    name_lbl.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
+                    row.addWidget(name_lbl)
+
+                    detail_lbl = QLabel(check_detail)
+                    detail_lbl.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+                    row.addWidget(detail_lbl)
+                    row.addStretch()
+                    self._verify_results.addLayout(row)
+
+        else:
+            # Fallback to basic checks
+            checks = [
+                ("NVIDIA NIM API Key", self._state.nvidia_api_key_configured, "Configured" if self._state.nvidia_api_key_configured else "Missing", True),
+                ("LiteLLM", self._state.litellm_available, "Available" if self._state.litellm_available else "Unavailable", True),
+                ("Redis", self._state.redis_available, "Available" if self._state.redis_available else "Unavailable", True),
+                ("Kilo CLI", self._state.kilo_installed, "Detected" if self._state.kilo_installed else "Not detected", False),
+                ("MCP Integration", self._state.arrc_mcp_configured, "Configured" if self._state.arrc_mcp_configured else "Not configured", False),
+            ]
+
+            all_pass = all(c[1] for c in checks if c[3])  # Only mandatory
+
+            for name, passed, detail, is_mandatory in checks:
+                row = QHBoxLayout()
+                row.setSpacing(12)
+
+                dot = QLabel("●")
+                if passed:
+                    dot.setStyleSheet(f"color: {ACCENT_SUCCESS}; font-weight: bold;")
+                elif is_mandatory:
+                    dot.setStyleSheet(f"color: {ACCENT_ERROR}; font-weight: bold;")
+                else:
+                    dot.setStyleSheet(f"color: {ACCENT_WARNING}; font-weight: bold;")
+                row.addWidget(dot)
+
+                name_lbl = QLabel(name)
+                name_lbl.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_MEDIUM};")
+                row.addWidget(name_lbl)
+
+                detail_lbl = QLabel(detail)
+                detail_lbl.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+                row.addWidget(detail_lbl)
+                row.addStretch()
+                self._verify_results.addLayout(row)
+
+            mandatory_ok = all_pass
+
+        self._state.setup_complete = mandatory_ok
 
     def _finish_setup(self) -> None:
         """Save configuration and accept the dialog."""

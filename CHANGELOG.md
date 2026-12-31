@@ -2,6 +2,38 @@
 
 All notable changes to ARRC are documented in this file.
 
+## [2.3.2] — UI/UX Redesign & Desktop Command Center Polish
+
+### Added
+
+- Linear-inspired design system: neutral graphite surfaces, restrained indigo accent (`#6366F1`), 4px-based spacing, minimal border radius (4–8px)
+- Reusable component library: StatusBadge, DataTable, EmptyState, StatusIndicator, compact metric strips
+- Refactored sidebar navigation with section grouping (WORKSPACE, ENGINEERING, SYSTEM, TOOLS)
+- Compact top bar (48px height) with connection status and actions
+
+### Changed
+
+- All 8 navigation screens redesigned: Overview, Projects, Workflows, Engineering Team, Deliverables & QA, Execution History, System & Settings, Authorization Center
+- Reduced card usage; only where grouping adds visual clarity
+- Replaced oversized dashboard statistics with compact metric strips
+- Replaced bright blue accent with restrained indigo
+- Tighter spacing throughout (4px-based scale)
+- Desktop application version bumped to 2.3.2
+
+### Fixed
+
+- Backend initialization: CEFEventEmitter, VerificationExecutor, QualityGateManager, VerificationPlanManager, EngineeringFeedbackLoop, RemediationManager constructor argument mismatches
+- BackendClient now creates and sets BashExecutor on Orchestrator before CEFS initialization
+- Sidebar navigation signal connections for agents, resources, and authorization views
+- Workflows view selection signal wiring (itemSelectionChanged instead of property assignment)
+- Resources view refresh timer (5-second interval) and correct design_tokens import
+- Setup wizard result capture (setup state persisted)
+
+### Removed
+
+- Oversized MetricCard usage across views (replaced with compact metric strips)
+- Excessive card wrappers (every element no longer enclosed in a card)
+
 ## [2.3.0] — ARRC 2.3 Production Maturity & Product Readiness (M10)
 
 ### Added

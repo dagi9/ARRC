@@ -5,6 +5,11 @@ graphs, node status, dependencies, and authorized controls.
 
 Desktop does not implement a second workflow engine — all controls
 route through the Orchestrator via AWEAdapter.
+
+Linear-inspired layout:
+- Compact spacing and typography
+- Minimal card usage
+- Restrained accent colors
 """
 
 from __future__ import annotations
@@ -14,7 +19,6 @@ from typing import Optional
 from PySide6.QtCore import QTimer, Slot
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -25,32 +29,7 @@ from PySide6.QtWidgets import (
 from arrc.desktop.adapters.awe_adapter import AWEAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FG_TEXT_DIM,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.data_table import DataTable
 from arrc.desktop.widgets.components.status_badge import StatusBadge
@@ -82,12 +61,14 @@ class WorkflowsView(QWidget):
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX, SPACE_LG_PX)
-        layout.setSpacing(SPACE_XL_PX)
+        layout.setSpacing(SPACE_MD_PX)
 
         # Header
         header = QHBoxLayout()
         title = QLabel("Workflows")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         subtitle = QLabel("Workflow execution visibility — integrates with AWE")
         subtitle.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
         header.addWidget(title)
@@ -95,7 +76,7 @@ class WorkflowsView(QWidget):
         layout.addLayout(header)
         layout.addWidget(subtitle)
 
-        # Workflows list
+        # Workflows list (single card, compact)
         workflows_card = QFrame()
         workflows_card.setObjectName("workflows_card")
         workflows_card.setStyleSheet(
@@ -103,7 +84,7 @@ class WorkflowsView(QWidget):
             QFrame#workflows_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -112,17 +93,19 @@ class WorkflowsView(QWidget):
         wf_layout.setSpacing(SPACE_MD_PX)
 
         wf_title = QLabel("Workflows")
-        wf_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        wf_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         wf_layout.addWidget(wf_title)
 
         self._workflows_table = DataTable(
             columns=["ID", "Objective", "Type", "Status", "Nodes", "Created"],
-            row_height=40,
+            row_height=36,
         )
-        self._workflows_table.selected_row_data = self._on_workflow_selected  # type: ignore[assignment]
+        self._workflows_table.itemSelectionChanged.connect(self._on_workflow_selected)
         wf_layout.addWidget(self._workflows_table)
 
-        # Workflow controls
+        # Workflow controls (compact row, no card)
         controls = QHBoxLayout()
         self._pause_btn = QPushButton("Pause")
         self._pause_btn.setEnabled(False)
@@ -141,7 +124,7 @@ class WorkflowsView(QWidget):
 
         layout.addWidget(workflows_card)
 
-        # Workflow detail (right side - expanded below list)
+        # Workflow detail (compact, below list)
         detail_card = QFrame()
         detail_card.setObjectName("workflow_detail")
         detail_card.setStyleSheet(
@@ -149,7 +132,7 @@ class WorkflowsView(QWidget):
             QFrame#workflow_detail {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -158,7 +141,9 @@ class WorkflowsView(QWidget):
         detail_layout.setSpacing(SPACE_MD_PX)
 
         detail_title = QLabel("Workflow Details")
-        detail_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        detail_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         detail_layout.addWidget(detail_title)
 
         self._detail_content = QVBoxLayout()
@@ -167,7 +152,9 @@ class WorkflowsView(QWidget):
         detail_layout.addStretch()
 
         self._detail_empty = QLabel("Select a workflow to inspect its details.")
-        self._detail_empty.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};")
+        self._detail_empty.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};"
+        )
         self._detail_content.addWidget(self._detail_empty)
 
         layout.addWidget(detail_card)
@@ -215,7 +202,11 @@ class WorkflowsView(QWidget):
     # Workflow selection
     # ------------------------------------------------------------------
 
-    def _on_workflow_selected(self, row_data: Optional[list[str]]) -> None:
+    def _on_workflow_selected(self) -> None:
+        if self._workflows_table.selected_row() is None:
+            return
+
+        row_data = self._workflows_table.selected_row_data()
         if row_data is None:
             return
 
@@ -249,7 +240,7 @@ class WorkflowsView(QWidget):
         id_val = QLabel(wid)
         id_val.setStyleSheet(f"color: {FG_TEXT}; font-family: monospace; font-size: {FONT_SIZE_SM};")
         id_val.setTextInteractionFlags(
-            id_val.textInteractionFlags() | 0x00000001  # TextSelectableByMouse
+            id_val.textInteractionFlags() | 0x00000001
         )
         id_row.addWidget(id_val)
         id_row.addStretch()
@@ -261,7 +252,7 @@ class WorkflowsView(QWidget):
         type_val = QLabel(wf_type)
         type_val.setStyleSheet(f"color: {ACCENT_PRIMARY}; font-size: {FONT_SIZE_SM};")
         type_row.addWidget(type_val)
-        type_row.addSpacing(SPACE_LG_PX)
+        type_row.addSpacing(SPACE_MD_PX)
         type_row.addWidget(QLabel("Status:"))
         status_badge = StatusBadge(status)
         type_row.addWidget(status_badge)
@@ -280,7 +271,9 @@ class WorkflowsView(QWidget):
         # Nodes
         nodes = self.awe.get_workflow_nodes(wid)
         nodes_title = QLabel(f"Nodes ({len(nodes)})")
-        nodes_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        nodes_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_BASE}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         self._detail_content.addWidget(nodes_title)
 
         nodes_table = DataTable(

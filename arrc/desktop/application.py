@@ -48,6 +48,8 @@ class DesktopApplication:
         self.backend_client: Optional[BackendClient] = None
         self.window: Optional[MainWindow] = None
         self._initialized = False
+        self._setup_complete = False
+        self._setup_state: Optional[Any] = None
 
     def initialize(self) -> bool:
         """Initialize the application, runtime supervisor, backend,
@@ -90,13 +92,17 @@ class DesktopApplication:
                     runtime_supervisor=self.runtime_supervisor,
                     parent=self.window,
                 )
-                if wizard.exec() == SetupWizard.DialogCode.Rejected:
+                result = wizard.exec()
+                if result == SetupWizard.DialogCode.Rejected:
                     # User cancelled setup; still show main window
                     # but mark as not fully configured
-                    pass
+                    self._setup_complete = False
                 else:
                     # Setup completed
-                    pass
+                    self._setup_state = wizard.get_setup_state()
+                    self._setup_complete = wizard.is_complete()
+            else:
+                self._setup_complete = True
 
             self._initialized = True
             return True

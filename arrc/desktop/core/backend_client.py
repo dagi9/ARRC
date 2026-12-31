@@ -25,11 +25,19 @@ from typing import Any, Optional
 
 from PySide6.QtCore import QObject
 
-from arrc.core.agent_registry import AgentRegistry, AgentRole
+from arrc.core.agent_registry import AgentRegistry, AgentRole, AgentStatus
 from arrc.core.config import ARRCConfig, load_config
 from arrc.core.logging import logger
 from arrc.core.orchestrator import Orchestrator, TaskPriority, TaskStatus
 from arrc.persistence.database import Database, init_db
+from arrc.bash_exec.executor import BashExecutor
+from pathlib import Path
+import os
+
+_DEFAULT_WORKSPACE_ROOT = os.environ.get(
+    "ARRC_WORKSPACE_ROOT",
+    str(Path(__file__).resolve().parent.parent.parent.parent.parent),
+)
 
 from arrc.desktop.core.backend_adapter import (
     adapt_agent_detail,
@@ -105,6 +113,10 @@ class BackendClient(QObject):
 
             self.orchestrator = Orchestrator(config=self.config, db=self.db)
             self.registry = self.orchestrator.registry
+
+            # Create and set bash executor for CEFS verification
+            bash_executor = BashExecutor(agent_id="arrc-desktop", workspace=_DEFAULT_WORKSPACE_ROOT)
+            self.orchestrator.set_bash_executor(bash_executor)
 
             # Start the orchestrator
             asyncio.run(self._start_orchestrator())
@@ -786,6 +798,142 @@ class BackendClient(QObject):
             self.signals.task_history_loaded.emit(adapt_task_events(result))
         except Exception as exc:  # noqa: BLE001
             self.signals.task_history_error.emit(extract_error_message(exc))
+
+    # ------------------------------------------------------------------
+    # Public compatibility wrappers (added for UI view contracts)
+    # ------------------------------------------------------------------
+
+    def get_system_health(self) -> None:
+        """Fetch overall system health from the backend overview."""
+        try:
+            result = self._run_coro(self._get_overview())
+            self.signals.overview_loaded.emit(adapt_overview(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.overview_error.emit(extract_error_message(exc))
+
+    def list_objectives(self) -> None:
+        """Fetch active objectives from the backend overview."""
+        try:
+            result = self._run_coro(self._get_overview())
+            self.signals.overview_loaded.emit(adapt_overview(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.overview_error.emit(extract_error_message(exc))
+
+    def get_resources(self) -> None:
+        """Fetch current resource state (public wrapper)."""
+        try:
+            result = self._run_coro(self._get_resources())
+            self.signals.resources_loaded.emit(adapt_resources(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.resources_error.emit(extract_error_message(exc))
+
+    def pause_agent(self, agent_id: str) -> None:
+        """Pause an agent (maps to registry set_status PAUSED)."""
+        try:
+            if self.registry is None or self._loop is None:
+                raise RuntimeError("Agent registry not initialized")
+            future = asyncio.run_coroutine_threadsafe(
+                self.registry.set_status(agent_id, AgentStatus.PAUSED),
+                self._loop,
+            )
+            future.result(timeout=10.0)
+            self.signals.agent_stopped.emit(agent_id)
+        except Exception as exc:  # noqa: BLE001
+            self.signals.agent_stop_error.emit(extract_error_message(exc))
+
+    def resume_agent(self, agent_id: str) -> None:
+        """Resume an agent (maps to registry set_status IDLE)."""
+        try:
+            if self.registry is None or self._loop is None:
+                raise RuntimeError("Agent registry not initialized")
+            future = asyncio.run_coroutine_threadsafe(
+                self.registry.set_status(agent_id, AgentStatus.IDLE),
+                self._loop,
+            )
+            future.result(timeout=10.0)
+            self.signals.agent_spawned.emit({"agent_id": agent_id})
+        except Exception as exc:  # noqa: BLE001
+            self.signals.agent_spawn_error.emit(extract_error_message(exc))
+
+    def cancel_agent_task(self, agent_id: str) -> None:
+        """Cancel an agent's current task (maps to registry stop)."""
+        try:
+            if self.registry is None or self._loop is None:
+                raise RuntimeError("Agent registry not initialized")
+            future = asyncio.run_coroutine_threadsafe(
+                self.registry.stop(agent_id),
+                self._loop,
+            )
+            future.result(timeout=10.0)
+            self.signals.agent_stopped.emit(agent_id)
+        except Exception as exc:  # noqa: BLE001
+            self.signals.agent_stop_error.emit(extract_error_message(exc))
+
+    def get_authorization_requests(self) -> None:
+        """Fetch pending authorization requests (public wrapper)."""
+        try:
+            result = self._run_coro(self._get_authorization_requests())
+            self.signals.authorization_requests_loaded.emit(
+                adapt_authorization_requests(result)
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.signals.authorization_requests_error.emit(
+                extract_error_message(exc)
+            )
+
+    def get_authorization_history(self) -> None:
+        """Fetch authorization history from audit events."""
+        try:
+            result = self._run_coro(self._get_audit_events())
+            self.signals.audit_loaded.emit(adapt_audit_events(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.audit_error.emit(extract_error_message(exc))
+
+    def list_models(self) -> None:
+        """List available models from config (public wrapper)."""
+        try:
+            result = self._run_coro(self._get_config())
+            self.signals.config_loaded.emit(adapt_config_values(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.config_error.emit(extract_error_message(exc))
+
+    def get_safe_config(self) -> dict[str, Any]:
+        """Return safe (non-secret) configuration synchronously."""
+        if self.config is None:
+            return {}
+        return {
+            "redis": {
+                "host": self.config.redis.host,
+                "port": self.config.redis.port,
+                "db": self.config.redis.db,
+            },
+            "litellm": {
+                "base_url": self.config.litellm.base_url,
+                "timeout": self.config.litellm.timeout,
+                "max_retries": self.config.litellm.max_retries,
+            },
+            "nim": {
+                "base_url": self.config.nim.base_url,
+                "api_key_configured": bool(self.config.nim.api_key),
+            },
+            "resources": {
+                "max_agents": self.config.resources.max_agents,
+                "max_model_requests": self.config.resources.max_model_requests,
+                "max_mcp_executions": self.config.resources.max_mcp_executions,
+                "safety_margin": self.config.resources.safety_margin,
+                "max_queue_length": self.config.resources.max_queue_length,
+            },
+            "model_routing": {
+                "default_model": self.config.model_routing.default_model,
+                "require_independent_qa_model": self.config.model_routing.require_independent_qa_model,
+                "fallback_max_attempts": self.config.model_routing.fallback_max_attempts,
+                "routing_timeout": self.config.model_routing.routing_timeout,
+            },
+            "sqlite_path": self.config.sqlite_path,
+            "log_level": self.config.log_level,
+            "environment": self.config.environment,
+            "debug": self.config.debug,
+        }
 
     # ------------------------------------------------------------------
     # Shutdown

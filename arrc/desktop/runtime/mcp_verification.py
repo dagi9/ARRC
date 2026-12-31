@@ -306,7 +306,7 @@ class McpVerificationEngine:
                     "capabilities": {},
                     "clientInfo": {
                         "name": "arrc-desktop",
-                        "version": "0.1.0",
+                        "version": "2.3.1",
                     },
                 },
             }

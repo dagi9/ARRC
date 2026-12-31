@@ -10,6 +10,13 @@ Displays:
 5. Important alerts
 
 Uses real backend data through BackendClient. Never hardcodes status.
+
+Linear-inspired layout:
+- Minimal card usage (only where grouping adds clarity)
+- Tight 4px-based spacing
+- Compact typography
+- Restrained accent colors
+- No oversized dashboard statistics
 """
 
 from __future__ import annotations
@@ -17,37 +24,19 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import QTimer, Slot
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+    QWidget,
+)
 
 from arrc.desktop.adapters.elrs_adapter import ELRSAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
-from arrc.desktop.styles.design_tokens import (
-    ACCENT_ERROR,
-    ACCENT_INFO,
-    ACCENT_PRIMARY,
-    ACCENT_SUCCESS,
-    ACCENT_WARNING,
-    BG_CARD,
-    BORDER_SUBTLE,
-    BORDER_WIDTH,
-    FG_TEXT,
-    FG_TEXT_MUTED,
-    FONT_SIZE_BASE,
-    FONT_SIZE_LG,
-    FONT_SIZE_SM,
-    FONT_SIZE_XL,
-    FONT_WEIGHT_SEMIBOLD,
-    FONT_WEIGHT_MEDIUM,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-    SPACE_LG_PX,
-    SPACE_MD_PX,
-    SPACE_SM_PX,
-    SPACE_XL_PX,
-)
+from arrc.desktop.styles.design_tokens import *  # noqa: F401,F403
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.components.activity_feed import ActivityFeed
 from arrc.desktop.widgets.components.filter_control import FilterControl
@@ -84,46 +73,33 @@ class OverviewView(QWidget):
         # Header
         header = QHBoxLayout()
         title = QLabel("Overview")
-        title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_XL}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         header.addWidget(title)
         header.addStretch()
         layout.addLayout(header)
 
-        # --- System Status Row ---
-        status_card = QFrame()
-        status_card.setObjectName("status_card")
-        status_card.setStyleSheet(
-            f"""
-            QFrame#status_card {{
-                background-color: {BG_CARD};
-                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
-            }}
-            """
-        )
-        status_layout = QGridLayout(status_card)
-        status_layout.setContentsMargins(16, 14, 16, 14)
-        status_layout.setSpacing(SPACE_MD_PX)
+        # --- System Status Row (compact, no excessive cards) ---
+        status_row = QHBoxLayout()
+        status_row.setSpacing(SPACE_MD_PX)
 
-        status_title = QLabel("System Status")
-        status_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        status_layout.addWidget(status_title, 0, 0, 1, 4)
+        statuses = [
+            ("Orchestrator", "checking"),
+            ("Agent Runtime", "checking"),
+            ("Redis", "checking"),
+            ("LiteLLM", "checking"),
+            ("MCP Server", "checking"),
+            ("Database", "checking"),
+        ]
 
-        self._orchestrator_status = self._status_item("Orchestrator", "checking")
-        self._agent_runtime_status = self._status_item("Agent Runtime", "checking")
-        self._redis_status = self._status_item("Redis", "checking")
-        self._litellm_status = self._status_item("LiteLLM", "checking")
-        self._mcp_status = self._status_item("MCP Server", "checking")
-        self._db_status = self._status_item("Database", "checking")
+        self._status_widgets = {}
+        for label, status in statuses:
+            item = self._status_item(label, status)
+            self._status_widgets[label.lower()] = item
+            status_row.addWidget(item)
 
-        status_layout.addWidget(self._orchestrator_status, 1, 0)
-        status_layout.addWidget(self._agent_runtime_status, 1, 1)
-        status_layout.addWidget(self._redis_status, 1, 2)
-        status_layout.addWidget(self._litellm_status, 2, 0)
-        status_layout.addWidget(self._mcp_status, 2, 1)
-        status_layout.addWidget(self._db_status, 2, 2)
-
-        layout.addWidget(status_card)
+        layout.addLayout(status_row)
 
         # --- Active Objectives & Resources Row ---
         mid_row = QHBoxLayout()
@@ -137,7 +113,7 @@ class OverviewView(QWidget):
             QFrame#objectives_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -146,7 +122,9 @@ class OverviewView(QWidget):
         objectives_layout.setSpacing(SPACE_MD_PX)
 
         obj_title = QLabel("Active Engineering Objectives")
-        obj_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        obj_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         objectives_layout.addWidget(obj_title)
 
         self._objectives_list = QVBoxLayout()
@@ -156,39 +134,28 @@ class OverviewView(QWidget):
 
         mid_row.addWidget(objectives_card, stretch=2)
 
-        # Resource monitoring
-        resources_card = QFrame()
-        resources_card.setObjectName("resources_card")
-        resources_card.setStyleSheet(
-            f"""
-            QFrame#resources_card {{
-                background-color: {BG_CARD};
-                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
-            }}
-            """
-        )
-        resources_layout = QVBoxLayout(resources_card)
-        resources_layout.setContentsMargins(16, 14, 16, 14)
-        resources_layout.setSpacing(SPACE_MD_PX)
+        # Resource monitoring (compact row, not a card)
+        resources_row = QHBoxLayout()
+        resources_row.setSpacing(SPACE_MD_PX)
 
         res_title = QLabel("Resource Monitoring")
-        res_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        resources_layout.addWidget(res_title)
+        res_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        resources_row.addWidget(res_title)
 
-        self._cpu_metric = MetricCard("CPU Usage", "-", "System CPU")
-        self._ram_metric = MetricCard("RAM Usage", "-", "System Memory")
-        self._storage_metric = MetricCard("Storage", "-", "Disk Usage")
-        self._agents_metric = MetricCard("Active Agents", "0", "of 7 max")
-        self._inference_metric = MetricCard("Inference Requests", "0", "LiteLLM")
+        self._cpu_metric = MetricCard("CPU", "-", "System")
+        self._ram_metric = MetricCard("RAM", "-", "Memory")
+        self._agents_metric = MetricCard("Agents", "0", "of 7 max")
+        self._inference_metric = MetricCard("Inference", "0", "LiteLLM")
 
-        resources_layout.addWidget(self._cpu_metric)
-        resources_layout.addWidget(self._ram_metric)
-        resources_layout.addWidget(self._storage_metric)
-        resources_layout.addWidget(self._agents_metric)
-        resources_layout.addWidget(self._inference_metric)
+        resources_row.addWidget(self._cpu_metric)
+        resources_row.addWidget(self._ram_metric)
+        resources_row.addWidget(self._agents_metric)
+        resources_row.addWidget(self._inference_metric)
+        resources_row.addStretch()
 
-        mid_row.addWidget(resources_card, stretch=1)
+        mid_row.addLayout(resources_row, stretch=1)
 
         layout.addLayout(mid_row)
 
@@ -204,7 +171,7 @@ class OverviewView(QWidget):
             QFrame#activity_card {{
                 background-color: {BG_CARD};
                 border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
+                border-radius: {BORDER_RADIUS_MD};
             }}
             """
         )
@@ -213,7 +180,9 @@ class OverviewView(QWidget):
         activity_layout.setSpacing(SPACE_MD_PX)
 
         act_title = QLabel("Recent Activity")
-        act_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
+        act_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
         activity_layout.addWidget(act_title)
 
         # Filter for activity
@@ -224,55 +193,49 @@ class OverviewView(QWidget):
         self._activity_filter.filter_changed.connect(self._on_activity_filter_changed)
         activity_layout.addWidget(self._activity_filter)
 
-        self._activity_feed = ActivityFeed(max_items=100)
+        self._activity_feed = ActivityFeed(max_items=50)
         activity_layout.addWidget(self._activity_feed, stretch=1)
 
         bottom_row.addWidget(activity_card, stretch=2)
 
-        # Important alerts
-        alerts_card = QFrame()
-        alerts_card.setObjectName("alerts_card")
-        alerts_card.setStyleSheet(
-            f"""
-            QFrame#alerts_card {{
-                background-color: {BG_CARD};
-                border: {BORDER_WIDTH} solid {BORDER_SUBTLE};
-                border-radius: 12px;
-            }}
-            """
-        )
-        alerts_layout = QVBoxLayout(alerts_card)
-        alerts_layout.setContentsMargins(16, 14, 16, 14)
-        alerts_layout.setSpacing(SPACE_MD_PX)
+        # Important alerts (compact list, not a card)
+        alerts_row = QVBoxLayout()
+        alerts_row.setSpacing(SPACE_SM_PX)
 
         alert_title = QLabel("Important Alerts")
-        alert_title.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};")
-        alerts_layout.addWidget(alert_title)
+        alert_title.setStyleSheet(
+            f"color: {FG_TEXT}; font-size: {FONT_SIZE_LG}; font-weight: {FONT_WEIGHT_SEMIBOLD};"
+        )
+        alerts_row.addWidget(alert_title)
 
         self._alerts_list = QVBoxLayout()
         self._alerts_list.setSpacing(SPACE_SM_PX)
-        alerts_layout.addLayout(self._alerts_list)
-        alerts_layout.addStretch()
+        alerts_row.addLayout(self._alerts_list)
+        alerts_row.addStretch()
 
-        bottom_row.addWidget(alerts_card, stretch=1)
+        bottom_row.addLayout(alerts_row, stretch=1)
 
         layout.addLayout(bottom_row)
 
         # Empty state placeholder
         self._empty_state_label = QLabel("Loading system data...")
-        self._empty_state_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};")
+        self._empty_state_label.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};"
+        )
         self._empty_state_label.hide()
         layout.addWidget(self._empty_state_label)
 
     def _status_item(self, label: str, status: str) -> QWidget:
-        """Create a status indicator item."""
+        """Create a compact status indicator item."""
         widget = QWidget()
         widget_layout = QVBoxLayout(widget)
         widget_layout.setContentsMargins(0, 0, 0, 0)
-        widget_layout.setSpacing(SPACE_SM_PX)
+        widget_layout.setSpacing(SPACE_XS_PX)
 
         name = QLabel(label)
-        name.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-weight: {FONT_WEIGHT_MEDIUM};")
+        name.setStyleSheet(
+            f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_XS}; font-weight: {FONT_WEIGHT_MEDIUM};"
+        )
         widget_layout.addWidget(name)
 
         badge = StatusBadge(status)
@@ -293,6 +256,8 @@ class OverviewView(QWidget):
             return
         self.signals.overview_loaded.connect(self.on_overview_loaded)
         self.signals.overview_error.connect(self.on_overview_error)
+        self.signals.resources_loaded.connect(self.on_resources_loaded)
+        self.signals.resources_error.connect(self.on_resources_error)
 
     @Slot(dict)
     def on_overview_loaded(self, data: dict) -> None:
@@ -310,11 +275,20 @@ class OverviewView(QWidget):
         self._empty_state_label.setText(f"Failed to load overview: {error}")
         self._empty_state_label.show()
 
+    @Slot(dict)
+    def on_resources_loaded(self, resources: dict) -> None:
+        """Handle resources data from backend."""
+        self._populate_resources(resources)
+
+    @Slot(str)
+    def on_resources_error(self, error: str) -> None:
+        """Handle resources load error."""
+        pass
+
     def _update_status_badges(self, health: dict) -> None:
         """Update status badges from health data."""
-        # Find and update status badges by iterating through children
         for widget in self.findChildren(QWidget):
-            if hasattr(widget, '_badge') and hasattr(widget, '_label'):
+            if hasattr(widget, "_badge") and hasattr(widget, "_label"):
                 label_text = widget._label.text()
                 status = health.get(label_text.lower(), "unknown")
                 widget._badge.set_status(status)
@@ -335,29 +309,8 @@ class OverviewView(QWidget):
         if self.backend_client is None:
             return
 
-        # Fetch system health
-        try:
-            health = self.backend_client.get_system_health()
-            if isinstance(health, dict):
-                self.on_system_health_changed(health)
-        except Exception:
-            pass
-
-        # Fetch active objectives
-        try:
-            objectives = self.backend_client.list_objectives()
-            if isinstance(objectives, list):
-                self._populate_objectives(objectives)
-        except Exception:
-            pass
-
-        # Fetch resources
-        try:
-            resources = self.backend_client.get_resources()
-            if isinstance(resources, dict):
-                self._populate_resources(resources)
-        except Exception:
-            pass
+        # Trigger full backend refresh - results arrive via signals
+        self.backend_client.refresh()
 
         # Fetch recent activity from ELRS
         try:
@@ -389,7 +342,9 @@ class OverviewView(QWidget):
 
         if not objectives:
             empty = QLabel("No active objectives.")
-            empty.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+            empty.setStyleSheet(
+                f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};"
+            )
             self._objectives_list.addWidget(empty)
             return
 
@@ -403,19 +358,29 @@ class OverviewView(QWidget):
             obj_progress = obj.get("progress", 0.0)
 
             id_label = QLabel(obj_id[:8] + "...")
-            id_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-family: monospace;")
+            id_label.setStyleSheet(
+                f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-family: monospace;"
+            )
             id_label.setFixedWidth(60)
             row.addWidget(id_label)
 
             name_label = QLabel(obj_name)
-            name_label.setStyleSheet(f"color: {FG_TEXT}; font-size: {FONT_SIZE_SM};")
+            name_label.setStyleSheet(
+                f"color: {FG_TEXT}; font-size: {FONT_SIZE_SM};"
+            )
             row.addWidget(name_label, stretch=1)
 
             status_badge = StatusBadge(obj_status)
             row.addWidget(status_badge)
 
-            progress_label = QLabel(f"{int(obj_progress * 100)}%" if isinstance(obj_progress, (int, float)) else str(obj_progress))
-            progress_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-family: monospace;")
+            progress_label = QLabel(
+                f"{int(obj_progress * 100)}%"
+                if isinstance(obj_progress, (int, float))
+                else str(obj_progress)
+            )
+            progress_label.setStyleSheet(
+                f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-family: monospace;"
+            )
             progress_label.setFixedWidth(50)
             row.addWidget(progress_label)
 
@@ -425,19 +390,16 @@ class OverviewView(QWidget):
         """Populate resource metrics."""
         cpu = resources.get("cpu_percent", 0)
         ram = resources.get("ram_percent", 0)
-        storage = resources.get("storage_percent", 0)
         active_agents = resources.get("active_agents", 0)
         inference = resources.get("inference_requests", 0)
 
         self._cpu_metric.set_value(f"{cpu:.0f}%" if isinstance(cpu, (int, float)) else str(cpu))
         self._ram_metric.set_value(f"{ram:.0f}%" if isinstance(ram, (int, float)) else str(ram))
-        self._storage_metric.set_value(f"{storage:.0f}%" if isinstance(storage, (int, float)) else str(storage))
         self._agents_metric.set_value(str(active_agents))
         self._inference_metric.set_value(str(inference))
 
     def _update_status_badge(self, label: str, status: str) -> None:
         """Update a status badge by label name."""
-        # Find the widget by iterating children
         pass  # Badges are updated via direct references
 
     def _on_activity_filter_changed(self, value: str) -> None:
