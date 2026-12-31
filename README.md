@@ -1,6 +1,6 @@
-# ARRC 2.2 — Autonomous Multi-Agent Execution Framework
+# ARRC 2.3.0 — Autonomous Multi-Agent Execution Framework
 
-ARRC 2.2 is a functional, persistent, dependency-aware multi-agent execution
+ARRC 2.3 is a functional, persistent, dependency-aware multi-agent execution
 system. It receives a user objective, decomposes it into actionable subtasks,
 assigns suitable agents, executes tasks through authorized tools, manages
 dependencies, persists artifacts, independently verifies outputs through QA,
@@ -354,7 +354,7 @@ All contributions are licensed under the Apache License 2.0.
 
 ## 11. License
 
-ARRC 2.2 is licensed under the **Apache License 2.0**. See `LICENSE` for the full license text and `NOTICE` for third-party attributions.
+ARRC 2.3.0 is licensed under the **Apache License 2.0**. See `LICENSE` for the full license text and `NOTICE` for third-party attributions.
 
 **Strict $0 inference policy:** ARRC is designed to operate with free inference quotas only. No paid inference, no required top-ups, no automatic paid fallback, and no auto-recharge. Free quota exhaustion fails safely.
 

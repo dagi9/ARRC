@@ -1,4 +1,12 @@
-"""Main application window for ARRC Desktop Command Center."""
+"""Main application window for ARRC Desktop NG6 Engineering Command Center.
+
+Provides sidebar navigation with six primary areas (Overview, Workflows,
+Engineering Team, Projects, Deliverables & QA, System & Settings) plus
+two secondary areas (Execution History, Authorization Center).
+
+All views connect to real backend data through BackendClient and subsystem
+adapters. No hardcoded operational data.
+"""
 
 from __future__ import annotations
 
@@ -7,19 +15,21 @@ from typing import Any, Optional
 from PySide6.QtCore import QTimer, Qt, Slot
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
+from arrc.desktop.adapters.cefs_adapter import CEFSAdapter
+from arrc.desktop.adapters.elrs_adapter import ELRSAdapter
 from arrc.desktop.core.backend_client import BackendClient
 from arrc.desktop.core.signals import BackendSignals
 from arrc.desktop.runtime.runtime_supervisor import RuntimeSupervisor
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.styles.tokens import BG_APP, FG_TEXT_MUTED, FONT_SIZE_BASE, FONT_SIZE_XL2
-from arrc.desktop.views.agents_view import AgentsView
-from arrc.desktop.views.artifacts_view import ArtifactsView
-from arrc.desktop.views.audit_view import AuditView
-from arrc.desktop.views.command_center import CommandCenter
-from arrc.desktop.views.mcp_integration_view import McpIntegrationView
-from arrc.desktop.views.resources_view import ResourcesView
-from arrc.desktop.views.settings_view import SettingsView
-from arrc.desktop.views.tasks_view import TasksView
+from arrc.desktop.views.authorization_center_view import AuthorizationCenterView
+from arrc.desktop.views.deliverables_qa_view import DeliverablesQAView
+from arrc.desktop.views.engineering_team_view import EngineeringTeamView
+from arrc.desktop.views.execution_history_view import ExecutionHistoryView
+from arrc.desktop.views.overview_view import OverviewView
+from arrc.desktop.views.projects_view import ProjectsView
+from arrc.desktop.views.system_settings_view import SystemSettingsView
+from arrc.desktop.views.workflows_view import WorkflowsView
 from arrc.desktop.widgets.sidebar import Sidebar
 from arrc.desktop.widgets.topbar import TopBar
 
@@ -31,15 +41,16 @@ class MainWindow(QMainWindow):
     and a stacked widget for view switching.
     """
 
+    # View ID -> View class mapping (NG6 spec section 5: six primary areas)
     VIEW_MAP = {
-        "command_center": CommandCenter,
-        "agents": AgentsView,
-        "tasks": TasksView,
-        "resources": ResourcesView,
-        "artifacts": ArtifactsView,
-        "audit": AuditView,
-        "mcp": McpIntegrationView,
-        "settings": SettingsView,
+        "overview": OverviewView,
+        "workflows": WorkflowsView,
+        "engineering_team": EngineeringTeamView,
+        "projects": ProjectsView,
+        "deliverables_qa": DeliverablesQAView,
+        "system_settings": SystemSettingsView,
+        "execution_history": ExecutionHistoryView,
+        "authorization_center": AuthorizationCenterView,
     }
 
     def __init__(
@@ -79,7 +90,7 @@ class MainWindow(QMainWindow):
         # Top bar
         self.topbar = TopBar()
         self.topbar.refresh_requested.connect(self._refresh_backend)
-        self.topbar.settings_requested.connect(self._on_settings)
+        self.topbar.settings_requested.connect(self._on_system_settings)
         layout.addWidget(self.topbar)
 
         # Content area: sidebar + stacked views
@@ -100,23 +111,26 @@ class MainWindow(QMainWindow):
         # Create all views
         self._views: dict[str, QWidget] = {}
         for view_id, view_class in self.VIEW_MAP.items():
-            if view_class is None:
-                # Placeholder view for unimplemented sections
-                view = QWidget()
-                view.setStyleSheet(f"background-color: {BG_APP};")
-                layout_v = QVBoxLayout(view)
-                label = QLabel(f"{view_id.replace('_', ' ').title()} coming soon")
-                label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_BASE};")
-                layout_v.addWidget(label, alignment=Qt.AlignmentFlag.AlignCenter)
-            elif view_id == "command_center":
-                view = view_class()
-            elif view_id in ("agents", "tasks", "resources", "artifacts", "audit", "settings"):
-                view = view_class(backend_client=self.backend_client, signals=self.signals)
-            elif view_id == "mcp":
+            if view_id == "overview":
+                view = view_class(
+                    backend_client=self.backend_client,
+                    signals=self.signals,
+                )
+            elif view_id in ("workflows", "engineering_team", "projects", "deliverables_qa", "execution_history"):
+                view = view_class(
+                    backend_client=self.backend_client,
+                    signals=self.signals,
+                )
+            elif view_id == "system_settings":
                 view = view_class(
                     backend_client=self.backend_client,
                     signals=self.signals,
                     runtime_supervisor=self.runtime_supervisor,
+                )
+            elif view_id == "authorization_center":
+                view = view_class(
+                    backend_client=self.backend_client,
+                    signals=self.signals,
                 )
             else:
                 view = view_class()
@@ -126,69 +140,35 @@ class MainWindow(QMainWindow):
         content_layout.addWidget(self.stack, stretch=1)
         layout.addWidget(content, stretch=1)
 
-        # Show Command Center by default
-        self._switch_view("command_center")
+        # Show Overview by default
+        self._switch_view("overview")
 
     def _connect_signals(self) -> None:
         """Connect backend signals to UI update slots."""
         self.signals.connection_state_changed.connect(self.topbar.set_connection_status)
         self.signals.connection_state_changed.connect(self._on_connection_state_changed)
 
-        # Command Center signals
-        self.signals.overview_loaded.connect(self._views["command_center"].on_overview_loaded)
-        self.signals.agents_loaded.connect(self._views["command_center"].on_agents_loaded)
-        self.signals.tasks_loaded.connect(self._views["command_center"].on_tasks_loaded)
-        self.signals.resources_loaded.connect(self._views["command_center"].on_resources_loaded)
-        self.signals.artifacts_loaded.connect(self._views["command_center"].on_artifacts_loaded)
-
-        # Agents view signals
-        self.signals.agents_loaded.connect(self._views["agents"].on_agents_loaded)
-        self.signals.agents_error.connect(self._views["agents"].on_agents_error)
-        self.signals.agent_spawned.connect(self._views["agents"].on_agent_spawned)
-        self.signals.agent_spawn_error.connect(self._views["agents"].on_agent_spawn_error)
-        self.signals.agent_stopped.connect(self._views["agents"].on_agent_stopped)
-        self.signals.agent_stop_error.connect(self._views["agents"].on_agent_stop_error)
-
-        # Tasks view signals
-        self.signals.tasks_loaded.connect(self._views["tasks"].on_tasks_loaded)
-        self.signals.tasks_error.connect(self._views["tasks"].on_tasks_error)
-        self.signals.task_created.connect(self._views["tasks"].on_task_created)
-        self.signals.task_create_error.connect(self._views["tasks"].on_task_create_error)
-
-        # Resources view signals
-        self.signals.resources_loaded.connect(self._views["resources"].on_resources_loaded)
-        self.signals.resources_error.connect(self._views["resources"].on_resources_error)
-
-        # Artifacts view signals
-        self.signals.artifacts_loaded.connect(self._views["artifacts"].on_artifacts_loaded)
-        self.signals.artifacts_error.connect(self._views["artifacts"].on_artifacts_error)
-
-        # Audit view signals
-        self.signals.audit_loaded.connect(self._views["audit"].on_audit_loaded)
-        self.signals.audit_error.connect(self._views["audit"].on_audit_error)
-        self.signals.system_events_loaded.connect(self._views["audit"].on_system_events_loaded)
-        self.signals.system_events_error.connect(self._views["audit"].on_system_events_error)
-
-        # Settings view signals
-        self.signals.config_loaded.connect(self._views["settings"].on_config_loaded)
-        self.signals.config_error.connect(self._views["settings"].on_config_error)
-
-        # Refresh lifecycle
-        self.signals.refresh_started.connect(self._on_refresh_started)
-        self.signals.refresh_completed.connect(self._on_refresh_completed)
-        self.signals.backend_shutdown.connect(self._on_backend_shutdown)
-
         # Connect Runtime Supervisor service state changes
         if self.runtime_supervisor:
             self.runtime_supervisor.service_state_changed.connect(
                 self._on_service_state_changed
             )
-            self.runtime_supervisor.service_healthy.connect(
-                self._on_service_healthy
+            self.runtime_supervisor.service_state_changed.connect(
+                self._views["system_settings"].on_service_state_changed
             )
-            self.runtime_supervisor.service_unhealthy.connect(
-                self._on_service_unhealthy
-            )
+
+        # Connect view-level signals
+        self.signals.refresh_started.connect(self._on_refresh_started)
+        self.signals.refresh_completed.connect(self._on_refresh_completed)
+        self.signals.backend_shutdown.connect(self._on_backend_shutdown)
+
+        # Overview signals
+        self.signals.overview_loaded.connect(self._views["overview"].on_overview_loaded)
+        self.signals.overview_error.connect(self._views["overview"].on_overview_error)
+
+        # System settings signals
+        self.signals.config_loaded.connect(self._views["system_settings"]._on_config_loaded)
+        self.signals.config_error.connect(self._views["system_settings"]._on_config_error)
 
     # ------------------------------------------------------------------
     # View switching
@@ -222,24 +202,16 @@ class MainWindow(QMainWindow):
 
     def _on_connection_state_changed(self, status: str) -> None:
         """Update UI based on connection state."""
+        all_nav_ids = list(self.VIEW_MAP.keys())
         if status == "connected":
-            self.sidebar.set_enabled("agents", True)
-            self.sidebar.set_enabled("tasks", True)
-            self.sidebar.set_enabled("resources", True)
-            self.sidebar.set_enabled("artifacts", True)
-            self.sidebar.set_enabled("audit", True)
-            self.sidebar.set_enabled("settings", True)
+            for nav_id in all_nav_ids:
+                self.sidebar.set_enabled(nav_id, True)
         else:
-            self.sidebar.set_enabled("agents", False)
-            self.sidebar.set_enabled("tasks", False)
-            self.sidebar.set_enabled("resources", False)
-            self.sidebar.set_enabled("artifacts", False)
-            self.sidebar.set_enabled("audit", False)
-            self.sidebar.set_enabled("settings", False)
+            for nav_id in all_nav_ids:
+                self.sidebar.set_enabled(nav_id, False)
 
     def _on_service_state_changed(self, service_name: str) -> None:
         """Handle service state change from Runtime Supervisor."""
-        # Update top bar connection status based on critical services
         if self.runtime_supervisor:
             redis_info = self.runtime_supervisor.service_info("redis")
             litellm_info = self.runtime_supervisor.service_info("litellm")
@@ -262,21 +234,9 @@ class MainWindow(QMainWindow):
             else:
                 self.topbar.set_connection_status("connecting", "Starting services")
 
-    def _on_service_healthy(self, service_name: str) -> None:
-        """Handle service becoming healthy."""
-        pass
-
-    def _on_service_unhealthy(self, service_name: str) -> None:
-        """Handle service becoming unhealthy."""
-        pass
-
-    # ------------------------------------------------------------------
-    # Lifecycle
-    # ------------------------------------------------------------------
-
-    def _on_settings(self) -> None:
-        """Open settings view."""
-        self._switch_view("settings")
+    def _on_system_settings(self) -> None:
+        """Switch to System & Settings view."""
+        self._switch_view("system_settings")
 
     def _on_backend_shutdown(self) -> None:
         """Handle backend shutdown."""
@@ -297,7 +257,7 @@ def create_application() -> QApplication:
     if app is None:
         app = QApplication([])
     app.setApplicationName("ARRC Desktop Command Center")
-    app.setApplicationVersion("0.1.0")
+    app.setApplicationVersion("0.1.0-ng6-p1")
     app.setOrganizationName("ARRC")
     app.setStyleSheet(Theme.application_stylesheet())
     return app

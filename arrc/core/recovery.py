@@ -34,6 +34,7 @@ from typing import Any, Optional
 
 from arrc.core.agent_registry import AgentRegistry, AgentStatus
 from arrc.core.logging import logger
+from arrc.core.observability import EventRecorder, recovery_event
 from arrc.core.task import Task, TaskStatus
 from arrc.core.task_lease import TaskLeaseManager, LeaseStatus
 from arrc.persistence.database import Database
@@ -144,6 +145,10 @@ class RecoveryManager:
         self.lease_manager = lease_manager
         self.max_retries = max_retries
         self._recovery_counter = 0
+        # M9.2: observability event recorder.
+        self._event_recorder: EventRecorder | None = (
+            EventRecorder(db) if db is not None else None
+        )
 
     # ------------------------------------------------------------------
     # Recovery evaluation
@@ -166,6 +171,18 @@ class RecoveryManager:
                 decision=RecoveryDecision.PERMANENT_FAILURE,
                 task=Task(task_id=task_id, title="", description=""),
                 reason=f"Task {task_id} not found",
+            )
+
+        # M9.2: recovery.started observability event.
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                recovery_event(
+                    "recovery.started",
+                    task_id=task_id,
+                    agent_id=task.assigned_agent_id,
+                    correlation_id=task.correlation_id or "",
+                    metadata={"category": category.value, "reason": reason},
+                )
             )
 
         before_status = task.status
@@ -435,6 +452,25 @@ class RecoveryManager:
             ),
         )
         self.db.commit()
+
+        # M9.2: recovery.completed observability event (decision outcome).
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                recovery_event(
+                    "recovery.completed",
+                    task_id=task_id,
+                    agent_id=record.agent_id,
+                    correlation_id=task.correlation_id or "",
+                    metadata={
+                        "decision": decision.value,
+                        "category": category.value,
+                        "reason": reason,
+                        "retries_remaining": retries_remaining,
+                        "status_before": status_before.value,
+                        "status_after": status_after.value,
+                    },
+                )
+            )
 
         logger.info(
             "Recovery decision recorded",

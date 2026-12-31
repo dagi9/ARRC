@@ -285,6 +285,51 @@ def adapt_system_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]
 # Configuration (safe values only)
 # ------------------------------------------------------------------
 
+def adapt_metrics(raw: dict[str, Any]) -> dict[str, Any]:
+    """Adapt aggregated metrics for UI display.
+
+    Preserves the lineage source (measured/calculated/unavailable) so
+    the UI can distinguish reliable values from estimates.
+    """
+    adapted: dict[str, Any] = {}
+    for group_name, group in raw.items():
+        if not isinstance(group, dict):
+            continue
+        adapted_group: dict[str, Any] = {}
+        for metric_name, metric in group.items():
+            if isinstance(metric, dict) and "value" in metric:
+                adapted_group[metric_name] = {
+                    "value": metric.get("value"),
+                    "source": metric.get("source", "measured"),
+                }
+            else:
+                adapted_group[metric_name] = {"value": metric, "source": "measured"}
+        adapted[group_name] = adapted_group
+    return adapted
+
+
+def adapt_task_events(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt observability task events for UI display."""
+    adapted = []
+    for event in raw_events:
+        metadata = _safe_dict(event.get("metadata"), {})
+        details_str = _redact_secrets(json.dumps(metadata))
+        adapted.append({
+            "event_id": _safe_str(event.get("event_id"), "unknown"),
+            "event_type": _safe_str(event.get("event_type"), "unknown"),
+            "category": _safe_str(event.get("category"), "unknown"),
+            "task_id": _safe_str(event.get("task_id"), "") or None,
+            "agent_id": _safe_str(event.get("agent_id"), "") or None,
+            "execution_id": _safe_str(event.get("execution_id"), "") or None,
+            "correlation_id": _safe_str(event.get("correlation_id"), "") or None,
+            "timestamp": _safe_str(event.get("timestamp"), ""),
+            "duration_ms": _safe_int(event.get("duration_ms")) if event.get("duration_ms") is not None else None,
+            "metadata": metadata,
+            "details_str": details_str,
+        })
+    return adapted
+
+
 def adapt_config_values(raw: dict[str, Any]) -> dict[str, Any]:
     """Adapt configuration values for safe UI display.
 
@@ -315,3 +360,141 @@ def extract_error_message(exc: Exception) -> str:
     if not msg:
         return "Unknown error"
     return _redact_secrets(msg)
+
+
+# ------------------------------------------------------------------
+# CEFS verification data adapters
+# ------------------------------------------------------------------
+
+def adapt_cefs_plans(raw_plans: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt CEFS verification plans for UI display."""
+    adapted = []
+    for plan in raw_plans:
+        adapted.append({
+            "plan_id": _safe_str(plan.get("plan_id"), ""),
+            "objective_id": _safe_str(plan.get("objective_id"), ""),
+            "project_id": _safe_str(plan.get("project_id"), ""),
+            "scope": _safe_str(plan.get("scope"), "individual_task"),
+            "profile": _safe_str(plan.get("profile"), "standard"),
+            "risk_classification": _safe_str(plan.get("risk_classification"), "medium"),
+            "status": _safe_str(plan.get("status"), "pending"),
+            "created_at": _safe_str(plan.get("created_at"), ""),
+            "execution_budget_seconds": _safe_int(plan.get("execution_budget_seconds"), 300),
+        })
+    return adapted
+
+
+def adapt_cefs_evidence(raw_evidence: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt CEFS verification evidence for UI display."""
+    adapted = []
+    for ev in raw_evidence:
+        adapted.append({
+            "evidence_id": _safe_str(ev.get("evidence_id"), ""),
+            "run_id": _safe_str(ev.get("verification_run_id"), ""),
+            "plan_id": _safe_str(ev.get("plan_id"), ""),
+            "gate_id": _safe_str(ev.get("gate_id"), ""),
+            "tool_name": _safe_str(ev.get("tool_name"), ""),
+            "normalized_result": _safe_str(ev.get("normalized_result"), ""),
+            "source": _safe_str(ev.get("source"), "unknown"),
+            "confidence": _safe_float(ev.get("confidence"), 0.0),
+            "is_real_execution": bool(ev.get("is_real_execution", False)),
+            "created_at": _safe_str(ev.get("created_at"), ""),
+        })
+    return adapted
+
+
+def adapt_cefs_failures(raw_failures: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt CEFS classified failures for UI display."""
+    adapted = []
+    for f in raw_failures:
+        adapted.append({
+            "failure_id": _safe_str(f.get("failure_id"), ""),
+            "check_id": _safe_str(f.get("check_id"), ""),
+            "gate_id": _safe_str(f.get("gate_id"), ""),
+            "category": _safe_str(f.get("category"), "unknown"),
+            "severity": _safe_str(f.get("severity"), "unknown"),
+            "description": _safe_str(f.get("description"), ""),
+            "likely_cause": _safe_str(f.get("likely_cause"), ""),
+            "remediation_safe": bool(f.get("remediation_safe", True)),
+            "human_escalation_required": bool(f.get("human_escalation_required", False)),
+            "created_at": _safe_str(f.get("created_at"), ""),
+        })
+    return adapted
+
+
+# ------------------------------------------------------------------
+# ELRS execution history adapters
+# ------------------------------------------------------------------
+
+def adapt_elrs_timeline(raw_events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt ELRS execution timeline events for UI display."""
+    adapted = []
+    for ev in raw_events:
+        payload = _safe_dict(ev.get("payload"), {})
+        adapted.append({
+            "event_id": _safe_str(ev.get("event_id"), ""),
+            "event_type": _safe_str(ev.get("event_type"), "unknown"),
+            "category": _safe_str(ev.get("category"), "unknown"),
+            "source_subsystem": _safe_str(ev.get("source_subsystem"), "unknown"),
+            "objective_id": _safe_str(ev.get("objective_id"), "") or None,
+            "task_id": _safe_str(ev.get("task_id"), "") or None,
+            "agent_id": _safe_str(ev.get("agent_id"), "") or None,
+            "parent_event_id": _safe_str(ev.get("parent_event_id"), "") or None,
+            "correlation_id": _safe_str(ev.get("correlation_id"), "") or None,
+            "timestamp": _safe_str(ev.get("timestamp"), ""),
+            "provenance": _safe_str(ev.get("provenance"), "inferred"),
+            "payload": payload,
+        })
+    return adapted
+
+
+def adapt_elrs_checkpoints(raw_checkpoints: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt ELRS checkpoints for UI display."""
+    adapted = []
+    for cp in raw_checkpoints:
+        adapted.append({
+            "checkpoint_id": _safe_str(cp.get("checkpoint_id"), ""),
+            "checkpoint_type": _safe_str(cp.get("checkpoint_type"), "unknown"),
+            "objective_id": _safe_str(cp.get("objective_id"), ""),
+            "execution_session": _safe_str(cp.get("execution_session"), ""),
+            "recovery_eligibility": _safe_str(cp.get("recovery_eligibility"), "UNKNOWN"),
+            "creation_timestamp": _safe_str(cp.get("creation_timestamp"), ""),
+            "execution_sequence_position": _safe_int(cp.get("execution_sequence_position"), 0),
+        })
+    return adapted
+
+
+# ------------------------------------------------------------------
+# Authorization adapters
+# ------------------------------------------------------------------
+
+def adapt_authorization_requests(raw_requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Adapt authorization requests for UI display."""
+    adapted = []
+    for req in raw_requests:
+        adapted.append({
+            "request_id": _safe_str(req.get("request_id"), ""),
+            "action": _safe_str(req.get("action", ""), ""),
+            "subsystem": _safe_str(req.get("subsystem", ""), ""),
+            "objective_id": _safe_str(req.get("objective_id"), "") or None,
+            "resources_affected": _safe_list(req.get("resources_affected", [])),
+            "status": _safe_str(req.get("status", "pending"), "pending"),
+            "created_at": _safe_str(req.get("created_at"), ""),
+            "consequences": _safe_str(req.get("consequences", ""), ""),
+            "reversible": bool(req.get("reversible", True)),
+        })
+    return adapted
+
+
+# ------------------------------------------------------------------
+# Utility
+# ------------------------------------------------------------------
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    """Return value as float, or default if not convertible."""
+    if value is None:
+        return default
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return default

@@ -28,7 +28,7 @@ from typing import Any, Iterator
 
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
-CURRENT_SCHEMA_VERSION = 17
+CURRENT_SCHEMA_VERSION = 21
 
 
 def _read_schema() -> str:
@@ -990,6 +990,214 @@ class Database:
                                 raise
 
                     conn.execute("PRAGMA user_version = 17")
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+
+            if current_version < 18:
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    # Migration 17 -> 18: Observability event history (M9.2)
+                    # Centralized lifecycle event table for task/agent/delegation/
+                    # execution/QA/recovery events. Additive only; preserves
+                    # all existing records.
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS observability_events (
+                            event_id         TEXT PRIMARY KEY,
+                            event_type       TEXT NOT NULL,
+                            category         TEXT NOT NULL,
+                            task_id          TEXT,
+                            agent_id         TEXT,
+                            execution_id     TEXT,
+                            correlation_id   TEXT,
+                            timestamp        TEXT NOT NULL,
+                            duration_ms      REAL,
+                            metadata         TEXT
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_observability_events_type ON observability_events(event_type)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_observability_events_task ON observability_events(task_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_observability_events_agent ON observability_events(agent_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_observability_events_correlation ON observability_events(correlation_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_observability_events_timestamp ON observability_events(timestamp)")
+
+                    conn.execute("PRAGMA user_version = 18")
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+
+            if current_version < 19:
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    # Migration 18 -> 19: Intelligent orchestration (M9.3)
+                    # Additive tables for task assessment, orchestration plans,
+                    # and subtask assignments. Preserves all existing records.
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS task_assessments (
+                            assessment_id       TEXT PRIMARY KEY,
+                            task_id             TEXT NOT NULL,
+                            correlation_id      TEXT NOT NULL,
+                            assessment_version  TEXT NOT NULL,
+                            complexity_score    REAL NOT NULL,
+                            complexity_level    TEXT NOT NULL,
+                            scope_score         REAL NOT NULL,
+                            technical_score     REAL NOT NULL,
+                            dependency_score    REAL NOT NULL,
+                            risk_score          REAL NOT NULL,
+                            parallelization_score REAL NOT NULL,
+                            coordination_cost   REAL NOT NULL,
+                            required_capabilities TEXT NOT NULL,
+                            estimated_workstreams INTEGER NOT NULL,
+                            confidence          REAL NOT NULL,
+                            evidence            TEXT NOT NULL,
+                            reasons             TEXT NOT NULL,
+                            warnings            TEXT NOT NULL,
+                            created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+                            FOREIGN KEY (task_id) REFERENCES tasks(task_id)
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_task_assessments_task ON task_assessments(task_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_task_assessments_correlation ON task_assessments(correlation_id)")
+
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS orchestration_decisions (
+                            decision_id          TEXT PRIMARY KEY,
+                            task_id              TEXT NOT NULL,
+                            correlation_id       TEXT NOT NULL,
+                            strategy             TEXT NOT NULL,
+                            reasons              TEXT NOT NULL,
+                            rejected_alternatives TEXT NOT NULL,
+                            expected_coordination_cost REAL NOT NULL,
+                            resource_constraints  TEXT NOT NULL,
+                            confidence           REAL NOT NULL,
+                            warnings             TEXT NOT NULL,
+                            created_at           TEXT NOT NULL DEFAULT (datetime('now')),
+                            FOREIGN KEY (task_id) REFERENCES tasks(task_id)
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_orchestration_decisions_task ON orchestration_decisions(task_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_orchestration_decisions_correlation ON orchestration_decisions(correlation_id)")
+
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS subtask_assignments (
+                            assignment_id   TEXT PRIMARY KEY,
+                            subtask_id      TEXT NOT NULL,
+                            task_id         TEXT NOT NULL,
+                            agent_id        TEXT,
+                            role            TEXT NOT NULL,
+                            model           TEXT NOT NULL,
+                            strategy        TEXT NOT NULL,
+                            execution_order INTEGER NOT NULL,
+                            assigned_at     TEXT NOT NULL DEFAULT (datetime('now')),
+                            FOREIGN KEY (subtask_id) REFERENCES tasks(task_id),
+                            FOREIGN KEY (task_id) REFERENCES tasks(task_id)
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_subtask_assignments_subtask ON subtask_assignments(subtask_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_subtask_assignments_task ON subtask_assignments(task_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_subtask_assignments_agent ON subtask_assignments(agent_id)")
+
+                    conn.execute("PRAGMA user_version = 19")
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+
+            if current_version < 20:
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    # Migration 19 -> 20: Execution checkpoints (M9.4.4)
+                    # Additive table for durable, atomic checkpoints that
+                    # preserve enough state to safely resume interrupted
+                    # workflows. Preserves all existing records.
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS task_checkpoints (
+                            checkpoint_id       TEXT PRIMARY KEY,
+                            task_id             TEXT NOT NULL,
+                            subtask_id          TEXT,
+                            correlation_id      TEXT NOT NULL,
+                            checkpoint_stage    TEXT NOT NULL,
+                            task_state          TEXT NOT NULL,
+                            subtask_state       TEXT,
+                            completed_workstreams TEXT NOT NULL DEFAULT '[]',
+                            dependency_completion_state TEXT NOT NULL DEFAULT '{}',
+                            artifact_references TEXT NOT NULL DEFAULT '[]',
+                            assigned_agent_id   TEXT,
+                            recovery_attempt_count INTEGER NOT NULL DEFAULT 0,
+                            created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+                            valid_until         TEXT,
+                            FOREIGN KEY (task_id) REFERENCES tasks(task_id),
+                            FOREIGN KEY (subtask_id) REFERENCES tasks(task_id)
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_task_checkpoints_task ON task_checkpoints(task_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_task_checkpoints_subtask ON task_checkpoints(subtask_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_task_checkpoints_correlation ON task_checkpoints(correlation_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_task_checkpoints_created_at ON task_checkpoints(created_at)")
+
+                    conn.execute("PRAGMA user_version = 20")
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+
+            if current_version < 21:
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    # Migration 20 -> 21: Independent QA & artifact verification (M9.5)
+                    # Additive tables for persistent QA runs, checks, and evidence.
+                    # Preserves all existing records.
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS qa_runs (
+                            run_id               TEXT PRIMARY KEY,
+                            task_id              TEXT NOT NULL,
+                            subtask_id           TEXT,
+                            builder_agent_id     TEXT NOT NULL,
+                            reviewer_agent_id    TEXT NOT NULL,
+                            correlation_id       TEXT NOT NULL,
+                            overall_status       TEXT NOT NULL,
+                            duration_ms          REAL,
+                            evidence_lineage     TEXT NOT NULL DEFAULT 'measured',
+                            artifact_revision_snapshot TEXT NOT NULL DEFAULT '{}',
+                            created_at           TEXT NOT NULL DEFAULT (datetime('now'))
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_runs_task ON qa_runs(task_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_runs_subtask ON qa_runs(subtask_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_runs_correlation ON qa_runs(correlation_id)")
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_runs_created_at ON qa_runs(created_at)")
+
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS qa_checks (
+                            check_id   TEXT PRIMARY KEY,
+                            run_id     TEXT NOT NULL,
+                            check_type TEXT NOT NULL,
+                            check_name TEXT NOT NULL,
+                            status     TEXT NOT NULL,
+                            evidence   TEXT NOT NULL DEFAULT '{}',
+                            explanation TEXT,
+                            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                            FOREIGN KEY (run_id) REFERENCES qa_runs(run_id)
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_checks_run ON qa_checks(run_id)")
+
+                    conn.execute("""
+                        CREATE TABLE IF NOT EXISTS qa_evidence (
+                            evidence_id TEXT PRIMARY KEY,
+                            run_id      TEXT NOT NULL,
+                            evidence_type TEXT NOT NULL,
+                            reference   TEXT NOT NULL,
+                            content_hash TEXT,
+                            created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+                            FOREIGN KEY (run_id) REFERENCES qa_runs(run_id)
+                        )
+                    """)
+                    conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_evidence_run ON qa_evidence(run_id)")
+
+                    conn.execute("PRAGMA user_version = 21")
                     conn.commit()
                 except Exception:
                     conn.rollback()

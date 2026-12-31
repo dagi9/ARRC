@@ -17,6 +17,8 @@ not consider itself fully configured.
 
 from __future__ import annotations
 
+import shutil
+import sys
 from typing import Any
 
 from PySide6.QtCore import Qt, QTimer, Slot
@@ -37,6 +39,7 @@ from PySide6.QtWidgets import (
 from arrc.desktop.core.signals import BackendSignals
 from arrc.desktop.runtime.runtime_supervisor import RuntimeSupervisor
 from arrc.desktop.runtime.setup_config import (
+    PROJECT_ROOT,
     SECRETS_ENV_PATH,
     SetupState,
     build_setup_state,
@@ -720,13 +723,16 @@ class SetupWizard(QDialog):
 
         # Configure MCP if Kilo is installed
         if self._state.kilo_installed and self._state.kilo_binary_path:
-            mcp_args = ["-m", "arrc.mcp.modular_server"]
+            # The MCP server is a stdio Python module launched by Kilo.
+            # The command must be a Python interpreter (sys.executable),
+            # not the Kilo binary itself. Use the stdio server entry point.
+            mcp_args = ["-m", "arrc.mcp.stdio_server"]
             mcp_env = {
                 "ARRC_WORKSPACE_ROOT": str(PROJECT_ROOT),
             }
             configure_mcp_server(
                 mcp_name="arrc",
-                mcp_command=self._state.kilo_binary_path,
+                mcp_command=sys.executable,
                 mcp_args=mcp_args,
                 mcp_env=mcp_env,
             )

@@ -1,0 +1,43 @@
+# ARRC 2.0 Resource Allocation Configuration
+# Governs agent concurrency, model-request concurrency, RPM tracking, etc.
+
+max_agents: 7                              # Hard global cap (including orchestrator)
+max_model_requests: 7                      # Concurrent model requests through LiteLLM
+max_mcp_executions: 5                      # Concurrent MCP tool invocations
+safety_margin: 0.9                         # Apply to provider RPM/TPM limits
+
+cpu_threshold: 0.85                        # Local CPU usage threshold
+ram_threshold: 0.85                        # Local RAM usage threshold
+
+# Priority classes (higher number = higher priority)
+priority_classes:
+  critical: 100
+  high: 75
+  normal: 50
+  low: 25
+  background: 10
+
+# Adaptive concurrency control
+adaptive_concurrency:
+  enabled: true
+  min_concurrency: 1
+  max_concurrency: 7
+  latency_threshold_ms: 5000
+  retry_frequency_threshold: 0.3
+  backoff_multiplier: 2.0
+  jitter_max_ms: 1000
+
+# Rolling window for RPM accounting (seconds)
+rolling_window_seconds: 60
+
+# Reservation TTL (seconds) - abandoned reservations are reclaimed after this
+reservation_ttl_seconds: 300
+
+# Lock TTL (seconds) - distributed locks auto-expire
+lock_ttl_seconds: 30
+
+# Heartbeat interval (seconds)
+heartbeat_interval_seconds: 10
+
+# Agent heartbeat timeout (seconds) - agent considered dead after this
+heartbeat_timeout_seconds: 60

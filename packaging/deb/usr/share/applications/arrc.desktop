@@ -1,0 +1,28 @@
+[Desktop Entry]
+Version=2.3.0
+Type=Application
+Name=ARRC — Engineering Command Center
+GenericName=ARRC
+Comment=Autonomous Resource & Reasoning Coordinator — Engineering Command Center
+Exec=arrc-desktop
+Icon=arrc
+Terminal=false
+Type=Application
+Categories=Development;Engineering;IDE;
+StartupNotify=true
+StartupWMClass=arrc-desktop
+Keywords=arrc;arrc-desktop;engineering;ai;multi-agent;orchestration;
+MimeType=x-scheme-handler/arrc;
+Actions=NewObjective;OpenProject;Settings;
+
+[Desktop Action NewObjective]
+Name=New Objective
+Exec=arrc-desktop --new-objective
+
+[Desktop Action OpenProject]
+Name=Open Project
+Exec=arrc-desktop --open-project
+
+[Desktop Action Settings]
+Name=Settings
+Exec=arrc-desktop --settings

@@ -37,12 +37,22 @@ from arrc.desktop.core.backend_adapter import (
     adapt_artifacts,
     adapt_audit_events,
     adapt_config_values,
+    adapt_metrics,
     adapt_overview,
     adapt_resources,
     adapt_system_events,
     adapt_task_detail,
+    adapt_task_events,
     adapt_tasks,
     extract_error_message,
+)
+from arrc.desktop.core.backend_adapter import (
+    adapt_cefs_plans,
+    adapt_cefs_evidence,
+    adapt_cefs_failures,
+    adapt_elrs_timeline,
+    adapt_elrs_checkpoints,
+    adapt_authorization_requests,
 )
 from arrc.desktop.core.signals import BackendSignals
 
@@ -229,12 +239,67 @@ class BackendClient(QObject):
         except Exception as exc:  # noqa: BLE001
             self.signals.system_events_error.emit(extract_error_message(exc))
 
+        # Fetch observability metrics
+        try:
+            metrics = await self._get_metrics()
+            self.signals.metrics_loaded.emit(adapt_metrics(metrics))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.metrics_error.emit(extract_error_message(exc))
+
+        # Fetch recent task lifecycle events
+        try:
+            task_events = await self._get_task_events()
+            self.signals.task_events_loaded.emit(adapt_task_events(task_events))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.task_events_error.emit(extract_error_message(exc))
+
         # Fetch config
         try:
             config = await self._get_config()
             self.signals.config_loaded.emit(adapt_config_values(config))
         except Exception as exc:  # noqa: BLE001
             self.signals.config_error.emit(extract_error_message(exc))
+
+        # Fetch CEFS verification data
+        try:
+            plans = await self._get_cefs_plans()
+            self.signals.cefs_plans_loaded.emit(adapt_cefs_plans(plans))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.cefs_plans_error.emit(extract_error_message(exc))
+
+        try:
+            evidence = await self._get_cefs_evidence()
+            self.signals.cefs_evidence_loaded.emit(adapt_cefs_evidence(evidence))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.cefs_evidence_error.emit(extract_error_message(exc))
+
+        try:
+            failures = await self._get_cefs_failures()
+            self.signals.cefs_failures_loaded.emit(adapt_cefs_failures(failures))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.cefs_failures_error.emit(extract_error_message(exc))
+
+        # Fetch ELRS execution history
+        try:
+            timeline = await self._get_elrs_timeline()
+            self.signals.elrs_timeline_loaded.emit(adapt_elrs_timeline(timeline))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.elrs_timeline_error.emit(extract_error_message(exc))
+
+        try:
+            checkpoints = await self._get_elrs_checkpoints()
+            self.signals.elrs_checkpoints_loaded.emit(adapt_elrs_checkpoints(checkpoints))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.elrs_checkpoints_error.emit(extract_error_message(exc))
+
+        # Fetch authorization requests
+        try:
+            auth_requests = await self._get_authorization_requests()
+            self.signals.authorization_requests_loaded.emit(
+                adapt_authorization_requests(auth_requests)
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.signals.authorization_requests_error.emit(extract_error_message(exc))
 
     # ------------------------------------------------------------------
     # Individual retrieval methods (async, run on background loop)
@@ -353,6 +418,37 @@ class BackendClient(QObject):
         )
         return [dict(row) for row in rows]
 
+    async def _get_metrics(self) -> dict[str, Any]:
+        """Get aggregated observability metrics."""
+        from arrc.core.metrics import MetricsAggregator
+
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        aggregator = MetricsAggregator(self.db)
+        return aggregator.get_all_metrics()
+
+    async def _get_task_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Get recent observability lifecycle events."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        rows = self.db.fetchall(
+            """SELECT * FROM observability_events
+               ORDER BY timestamp DESC LIMIT ?""",
+            (limit,),
+        )
+        return [dict(row) for row in rows]
+
+    async def _get_task_history(self, task_id: str) -> list[dict[str, Any]]:
+        """Get the full lifecycle event history for a single task."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        rows = self.db.fetchall(
+            """SELECT * FROM observability_events
+               WHERE task_id=? ORDER BY timestamp ASC""",
+            (task_id,),
+        )
+        return [dict(row) for row in rows]
+
     async def _get_config(self) -> dict[str, Any]:
         """Get safe (non-secret) configuration values."""
         if self.config is None:
@@ -370,6 +466,128 @@ class BackendClient(QObject):
             "lease_ttl_seconds": getattr(self.config.resources, "lease_ttl_seconds", 300.0),
             "heartbeat_interval_seconds": getattr(self.config.resources, "heartbeat_interval_seconds", 30.0),
         }
+
+    # ------------------------------------------------------------------
+    # CEFS verification data
+    # ------------------------------------------------------------------
+
+    async def _get_cefs_plans(self) -> list[dict[str, Any]]:
+        """List CEFS verification plans from CEFStore."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        try:
+            from arrc.cefs.store import CEFStore
+            store = CEFStore(self.db)
+            return store.list_plans(limit=50)
+        except Exception:
+            return []
+
+    async def _get_cefs_evidence(self) -> list[dict[str, Any]]:
+        """List CEFS verification evidence from CEFStore."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        try:
+            from arrc.cefs.store import CEFStore
+            store = CEFStore(self.db)
+            return store.list_evidence(limit=50)
+        except Exception:
+            return []
+
+    async def _get_cefs_failures(self) -> list[dict[str, Any]]:
+        """List CEFS classified failures from CEFStore."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        try:
+            from arrc.cefs.store import CEFStore
+            store = CEFStore(self.db)
+            return store.list_failures(limit=50)
+        except Exception:
+            return []
+
+    # ------------------------------------------------------------------
+    # ELRS execution history data
+    # ------------------------------------------------------------------
+
+    async def _get_elrs_timeline(self) -> list[dict[str, Any]]:
+        """Get ELRS execution timeline events."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        try:
+            from arrc.elrs.store import ELRSStore
+            store = ELRSStore(self.db)
+            return store.list_events(limit=100)
+        except Exception:
+            return []
+
+    async def _get_elrs_checkpoints(self) -> list[dict[str, Any]]:
+        """List ELRS checkpoints."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        try:
+            from arrc.elrs.store import ELRSStore
+            store = ELRSStore(self.db)
+            return store.list_checkpoints(limit=50)
+        except Exception:
+            return []
+
+    # ------------------------------------------------------------------
+    # Authorization requests
+    # ------------------------------------------------------------------
+
+    async def _get_authorization_requests(self) -> list[dict[str, Any]]:
+        """Get pending authorization requests from authorization log."""
+        if self.db is None:
+            raise RuntimeError("Database not available")
+        try:
+            rows = self.db.fetchall(
+                """SELECT * FROM authorization_requests
+                   WHERE status = 'pending'
+                   ORDER BY created_at DESC LIMIT 50"""
+            )
+            return [dict(r) for r in rows]
+        except Exception:
+            # Table may not exist yet; return empty
+            return []
+
+    def approve_authorization(self, request_id: str) -> None:
+        """Approve an authorization request."""
+        if self.db is None:
+            self.signals.authorization_decision_error.emit("Database not available")
+            return
+        try:
+            self.db.execute(
+                """UPDATE authorization_requests
+                   SET status = 'approved', decided_at = datetime('now')
+                   WHERE request_id = ?""",
+                (request_id,),
+            )
+            self.db.commit()
+            self.signals.authorization_decided.emit({
+                "request_id": request_id,
+                "decision": "approved",
+            })
+        except Exception as exc:  # noqa: BLE001
+            self.signals.authorization_decision_error.emit(extract_error_message(exc))
+
+    def reject_authorization(self, request_id: str) -> None:
+        """Reject an authorization request."""
+        if self.db is None:
+            self.signals.authorization_decision_error.emit("Database not available")
+            return
+        try:
+            self.db.execute(
+                """UPDATE authorization_requests
+                   SET status = 'rejected', decided_at = datetime('now')
+                   WHERE request_id = ?""",
+                (request_id,),
+            )
+            self.db.commit()
+            self.signals.authorization_decided.emit({
+                "request_id": request_id,
+                "decision": "rejected",
+            })
+        except Exception as exc:  # noqa: BLE001
+            self.signals.authorization_decision_error.emit(extract_error_message(exc))
 
     # ------------------------------------------------------------------
     # Write: Controlled mutation operations
@@ -552,6 +770,22 @@ class BackendClient(QObject):
             self.signals.task_detail_loaded.emit(result)
         except Exception as exc:  # noqa: BLE001
             self.signals.task_detail_error.emit(extract_error_message(exc))
+
+    def get_metrics(self) -> None:
+        """Fetch observability metrics (on-demand)."""
+        try:
+            result = self._run_coro(self._get_metrics())
+            self.signals.metrics_loaded.emit(adapt_metrics(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.metrics_error.emit(extract_error_message(exc))
+
+    def get_task_history(self, task_id: str) -> None:
+        """Fetch the full lifecycle event history for a task (on-demand)."""
+        try:
+            result = self._run_coro(self._get_task_history(task_id))
+            self.signals.task_history_loaded.emit(adapt_task_events(result))
+        except Exception as exc:  # noqa: BLE001
+            self.signals.task_history_error.emit(extract_error_message(exc))
 
     # ------------------------------------------------------------------
     # Shutdown

@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
+from arrc.core.observability import EventRecorder, qa_event
+
 
 class QADecision(str, Enum):
     APPROVE = "approve"
@@ -73,6 +75,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+from arrc.core.observability import EventRecorder, qa_event
+
+
 class QAReviewer:
     """Independent QA review of agent work with structured output."""
 
@@ -89,6 +94,10 @@ class QAReviewer:
         self.min_approval_score = min_approval_score
         self._reviews: dict[str, QAResult] = {}
         self._review_counter = 0
+        # M9.2: observability event recorder.
+        self._event_recorder: EventRecorder | None = (
+            EventRecorder(db) if db is not None else None
+        )
 
     def _next_review_id(self) -> str:
         self._review_counter += 1
@@ -110,6 +119,18 @@ class QAReviewer:
         Returns structured QA result with decision, findings, evidence,
         failed_criteria, and required_corrections.
         """
+        # M9.2: QA started observability event.
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                qa_event(
+                    "qa.started",
+                    task_id=task_id,
+                    agent_id=builder_agent_id,
+                    correlation_id=correlation_id,
+                    metadata={"min_approval_score": self.min_approval_score},
+                )
+            )
+
         # Find a QA reviewer agent that is not the builder
         qa_agent = await self._get_qa_reviewer_agent(builder_agent_id)
 
@@ -145,6 +166,17 @@ class QAReviewer:
                 required_corrections=["Retry QA review after model recovery"],
                 correlation_id=correlation_id or "",
             )
+            # M9.2: qa.failed observability event (model execution failure).
+            if self._event_recorder is not None:
+                self._event_recorder.record(
+                    qa_event(
+                        "qa.failed",
+                        task_id=task_id,
+                        agent_id=qa_agent.agent_id,
+                        correlation_id=correlation_id,
+                        metadata={"error": str(exc)},
+                    )
+                )
             self._persist_review(result)
             self._reviews[result.review_id] = result
             return result
@@ -154,6 +186,38 @@ class QAReviewer:
             self._parse_review_output(review_content)
 
         status = QADecisionToStatus(decision, score, self.min_approval_score)
+
+        # M9.2: qa.passed / qa.rejected observability events.
+        if self._event_recorder is not None:
+            qa_metadata = {
+                "score": score,
+                "findings": findings,
+                "failed_criteria": failed_criteria,
+                "required_corrections": required_corrections,
+                "reviewer_agent_id": qa_agent.agent_id,
+                "builder_agent_id": builder_agent_id,
+            }
+            if decision == QADecision.APPROVE:
+                self._event_recorder.record(
+                    qa_event(
+                        "qa.passed",
+                        task_id=task_id,
+                        agent_id=qa_agent.agent_id,
+                        correlation_id=correlation_id,
+                        duration_ms=None,
+                        metadata=qa_metadata,
+                    )
+                )
+            else:
+                self._event_recorder.record(
+                    qa_event(
+                        "qa.rejected",
+                        task_id=task_id,
+                        agent_id=qa_agent.agent_id,
+                        correlation_id=correlation_id,
+                        metadata=qa_metadata,
+                    )
+                )
 
         result = QAResult(
             review_id=self._next_review_id(),

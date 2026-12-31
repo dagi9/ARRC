@@ -43,15 +43,15 @@ from arrc.desktop.styles.tokens import (
     FONT_WEIGHT_BOLD,
     FONT_WEIGHT_MEDIUM,
     FONT_WEIGHT_SEMIBOLD,
-    SPACE_LG,
-    SPACE_MD,
-    SPACE_SM,
+    SPACE_LG_PX,
+    SPACE_MD_PX,
+    SPACE_SM_PX,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_IDLE,
     STATUS_RUNNING,
     STATUS_UNKNOWN,
-    SPACE_XS,
+    SPACE_XS_PX,
 )
 from arrc.desktop.styles.theme import Theme
 from arrc.desktop.widgets.empty_state import EmptyState
@@ -124,7 +124,7 @@ class CommandCenter(QWidget):
 
         # Readiness status row
         readiness_row = QHBoxLayout()
-        readiness_row.setSpacing(SPACE_MD)
+        readiness_row.setSpacing(SPACE_MD_PX)
 
         readiness_label = QLabel("System Readiness")
         readiness_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM}; font-weight: {FONT_WEIGHT_MEDIUM};")
@@ -148,6 +148,12 @@ class CommandCenter(QWidget):
         self.metric_litellm = MetricCard("LiteLLM", "Unknown", "")
         self.metric_backend = MetricCard("Orchestrator", "Unknown", "")
 
+        # Observability metrics (M9.2)
+        self.metric_task_success_rate = MetricCard("Task Success Rate", "0%", "")
+        self.metric_qa_approval_rate = MetricCard("QA Approval Rate", "0%", "")
+        self.metric_recovery_attempts = MetricCard("Recovery Attempts", "0", "")
+        self.metric_qa_executions = MetricCard("QA Executions", "0", "")
+
         cards = [
             (self.metric_active_agents, 0, 0),
             (self.metric_running_agents, 0, 1),
@@ -157,6 +163,10 @@ class CommandCenter(QWidget):
             (self.metric_redis, 0, 5),
             (self.metric_litellm, 0, 6),
             (self.metric_backend, 0, 7),
+            (self.metric_task_success_rate, 1, 0),
+            (self.metric_qa_approval_rate, 1, 1),
+            (self.metric_recovery_attempts, 1, 2),
+            (self.metric_qa_executions, 1, 3),
         ]
         for card_widget, row, col in cards:
             grid.addWidget(card_widget, row, col)
@@ -169,7 +179,7 @@ class CommandCenter(QWidget):
         container = QWidget()
         container_layout = QHBoxLayout(container)
         container_layout.setContentsMargins(0, 0, 0, 0)
-        container_layout.setSpacing(SPACE_SM)
+        container_layout.setSpacing(SPACE_SM_PX)
         container_layout.addWidget(widget)
         container_layout.addStretch()
         return container
@@ -401,6 +411,39 @@ class CommandCenter(QWidget):
         """Handle artifacts data from backend."""
         # Artifacts section not yet rendered in UI - data captured for future use
         pass
+
+    @Slot(dict)
+    def on_metrics_loaded(self, metrics: dict[str, Any]) -> None:
+        """Handle aggregated observability metrics from backend."""
+        task = metrics.get("task", {})
+        qa = metrics.get("qa", {})
+        recovery = metrics.get("recovery", {})
+
+        tsr = task.get("task_success_rate", {})
+        if isinstance(tsr, dict):
+            val = tsr.get("value")
+            self.metric_task_success_rate.set_value(
+                f"{round(float(val)*100, 1)}%" if isinstance(val, (int, float)) else str(val)
+            )
+            self.metric_task_success_rate.set_subtext(f"source: {tsr.get('source', 'measured')}")
+
+        qar = qa.get("qa_approval_rate", {})
+        if isinstance(qar, dict):
+            val = qar.get("value")
+            self.metric_qa_approval_rate.set_value(
+                f"{round(float(val)*100, 1)}%" if isinstance(val, (int, float)) else str(val)
+            )
+            self.metric_qa_approval_rate.set_subtext(f"source: {qar.get('source', 'measured')}")
+
+        ra = recovery.get("recovery_attempts", {})
+        if isinstance(ra, dict):
+            self.metric_recovery_attempts.set_value(str(ra.get("value", 0)))
+            self.metric_recovery_attempts.set_subtext(f"source: {ra.get('source', 'measured')}")
+
+        qe = qa.get("qa_executions", {})
+        if isinstance(qe, dict):
+            self.metric_qa_executions.set_value(str(qe.get("value", 0)))
+            self.metric_qa_executions.set_subtext(f"source: {qe.get('source', 'measured')}")
 
     @Slot(str)
     def on_connection_state_changed(self, status: str) -> None:

@@ -139,7 +139,7 @@ class McpInfo:
         endpoint: str = "",
     ) -> None:
         """Mark the service as healthy with optional pid/endpoint updates."""
-        self.state = McpState.READY if self.owned else McpState.EXTERNAL
+        self.state = McpState.READY if self.owned else McpState.CLIENT_NOT_CONNECTED
         self.healthy = True
         self.last_error = ""
         self.last_health_check = _now_iso()

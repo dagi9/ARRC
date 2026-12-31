@@ -59,12 +59,20 @@ class ResourcesView(QWidget):
         self.metric_redis = MetricCard("Redis", "Unknown", "")
         self.metric_provider = MetricCard("Provider", "NVIDIA NIM", "via LiteLLM")
 
+        # Observability metrics (M9.2)
+        self.metric_qa_approval_rate = MetricCard("QA Approval Rate", "0%", "")
+        self.metric_recovery_attempts = MetricCard("Recovery Attempts", "0", "")
+        self.metric_defects_detected = MetricCard("Defects Detected", "0", "")
+
         metrics_layout.addWidget(self.metric_agent_concurrency)
         metrics_layout.addWidget(self.metric_active_agents)
         metrics_layout.addWidget(self.metric_model_requests)
         metrics_layout.addWidget(self.metric_available_slots)
         metrics_layout.addWidget(self.metric_redis)
         metrics_layout.addWidget(self.metric_provider)
+        metrics_layout.addWidget(self.metric_qa_approval_rate)
+        metrics_layout.addWidget(self.metric_recovery_attempts)
+        metrics_layout.addWidget(self.metric_defects_detected)
         layout.addLayout(metrics_layout)
 
         # Resource detail table
@@ -177,6 +185,30 @@ class ResourcesView(QWidget):
         """Handle resource load error."""
         self.error_label.setText(f"Failed to load resources: {error}")
         self.error_label.show()
+
+    @Slot(dict)
+    def on_metrics_loaded(self, metrics: dict[str, Any]) -> None:
+        """Handle aggregated observability metrics from backend."""
+        qa = metrics.get("qa", {})
+        recovery = metrics.get("recovery", {})
+
+        qar = qa.get("qa_approval_rate", {})
+        if isinstance(qar, dict):
+            val = qar.get("value")
+            self.metric_qa_approval_rate.set_value(
+                f"{round(float(val)*100, 1)}%" if isinstance(val, (int, float)) else str(val)
+            )
+            self.metric_qa_approval_rate.set_subtext(f"source: {qar.get('source', 'measured')}")
+
+        ra = recovery.get("recovery_attempts", {})
+        if isinstance(ra, dict):
+            self.metric_recovery_attempts.set_value(str(ra.get("value", 0)))
+            self.metric_recovery_attempts.set_subtext(f"source: {ra.get('source', 'measured')}")
+
+        dd = qa.get("defects_detected", {})
+        if isinstance(dd, dict):
+            self.metric_defects_detected.set_value(str(dd.get("value", 0)))
+            self.metric_defects_detected.set_subtext(f"source: {dd.get('source', 'measured')}")
 
     # ------------------------------------------------------------------
     # UI helpers

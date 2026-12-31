@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python3 -m arrc.mcp.stdio_server "$@"

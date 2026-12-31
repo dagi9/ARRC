@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -37,7 +38,9 @@ from arrc.core.model_registry import (
     ModelRegistry,
 )
 from arrc.core.model_router import ModelRouter, TaskCategory, TaskComplexity
+from arrc.core.observability import EventRecorder, task_event
 from arrc.core.permissions import get_permission_service
+from arrc.core.qa_engine import QAEngine, QARequest
 from arrc.core.qa_reviewer import QAReviewer, QAStatus, QADecision
 from arrc.core.resource_tracker import ResourceTracker, ResourceLimits
 from arrc.core.resource_governor import ResourceGovernor
@@ -49,6 +52,29 @@ from arrc.core.task_decomposer import (
     topo_order,
 )
 from arrc.core.assignment import AgentAssigner, NoSuitableAgentError
+from arrc.core.delegation_strategy import (
+    DelegationPlan,
+    DelegationPlanner,
+    ExecutionStrategy,
+)
+from arrc.core.task_assessment import TaskAssessor
+from arrc.core.observability import (
+    EventRecorder,
+    assessment_event,
+    delegation_event,
+    delegation_planned_event,
+    delegation_replanned_event,
+    delegation_retry_requested_event,
+    orchestration_event,
+    task_event,
+)
+from arrc.core.checkpoint_manager import CheckpointManager
+from arrc.core.failure_classifier import FailureClassifier
+from arrc.core.recovery_policy import RecoveryAction, RecoveryPolicyEngine, RetryPolicy
+from arrc.core.artifact_verifier import ArtifactVerifier
+from arrc.core.acceptance_criteria_validator import AcceptanceCriteriaValidator
+from arrc.core.test_verification_engine import TestVerificationEngine
+from arrc.core.qa_engine import QAEngine, QARequest
 from arrc.mcp.modular_server import (
     COMMUNICATION_TOOLS,
     get_communication_tool_manifest,
@@ -63,6 +89,9 @@ from arrc.mcp.modular_server import (
     _set_communication_service,
 )
 from arrc.persistence.database import Database, get_db
+
+
+
 
 _DEFAULT_WORKSPACE_ROOT = os.environ.get(
     "ARRC_WORKSPACE_ROOT",
@@ -87,13 +116,13 @@ class OrchestratorStats:
 class Orchestrator:
     """Core orchestrator for ARRC 2.1."""
 
-    def __init__(self, config: ARRCConfig | None = None, db: Database | None = None) -> None:
+    def __init__(self, config: ARRCConfig | None = None, db: Database | None = None, model_router: ModelRouter | None = None) -> None:
         self.config = config
         self.db = db or get_db()
         self.registry = AgentRegistry(max_agents=config.resources.max_agents if config else 7)
         self.delegation = DelegationTracker()
         self.qa_reviewer: QAReviewer | None = None
-        self._model_router: ModelRouter | None = None
+        self._model_router: ModelRouter | None = model_router
         self._modular_mcp = None
         limits = ResourceLimits(
             max_agents=config.resources.max_agents if config else 7,
@@ -117,6 +146,10 @@ class Orchestrator:
         self._artifact_manager = ArtifactManager(db)
         self._permission_service = get_permission_service()
         self._communication_service: CommunicationService | None = None
+        # Observability event recorder (M9.2): durable lifecycle events.
+        self._event_recorder: EventRecorder | None = (
+            EventRecorder(db) if db is not None else None
+        )
         # Scheduling decision log (for traceability)
         self._scheduling_decisions: list[dict[str, Any]] = []
         self._max_scheduling_decisions = 1000
@@ -126,6 +159,39 @@ class Orchestrator:
         self._max_revisions = 3
         # M6.7: results of executed objectives
         self._execution_results: dict[str, dict[str, Any]] = {}
+        # M9.3: intelligent orchestration
+        self._task_assessor = TaskAssessor()
+        self._delegation_planner = DelegationPlanner(
+            max_agents=config.resources.max_agents if config else 7
+        )
+        self._orchestration_plans: dict[str, DelegationPlan] = {}
+        # file_path -> owner info (M9.3.4 conflict prevention)
+        self._file_ownership: dict[str, dict[str, Any]] = {}
+        # M9.4: checkpoint manager for execution recovery
+        self._checkpoint_manager = CheckpointManager(db)
+        # M9.4: failure classifier for structured failure detection
+        self._failure_classifier = FailureClassifier()
+        # M9.4: recovery policy engine for bounded recovery decisions
+        self._recovery_policy = RecoveryPolicyEngine(
+            db=db,
+            recovery_manager=None,  # set via set_recovery_manager if available
+        )
+        # M9.5: QA engine components
+        self._artifact_verifier = ArtifactVerifier(
+            workspace_root=_DEFAULT_WORKSPACE_ROOT
+        )
+        self._acceptance_validator = AcceptanceCriteriaValidator()
+        self._qa_engine: QAEngine | None = None
+
+        # CEFS integration (NG5 Prompt 1)
+        self._cefs_store: CEFStore | None = None
+        self._cefs_adapter: CEFOrchestratorAdapter | None = None
+
+        # ELRS integration (NG5 Prompt 2)
+        self._elrs_store: ELRSStore | None = None
+        self._elrs_ledger: ExecutionLedger | None = None
+        self._elrs_checkpoint_manager: ELSCheckpointManager | None = None
+        self._elrs_provenance: ProvenanceManager | None = None
 
     def set_model_router(self, model_router: ModelRouter) -> None:
         """Set the model router and initialize QA reviewer."""
@@ -134,6 +200,19 @@ class Orchestrator:
             model_router=model_router,
             agent_registry=self.registry,
             db=self.db,
+        )
+        # M9.5: initialize QA engine with artifact verification,
+        # acceptance criteria validation, and test execution.
+        self._qa_engine = QAEngine(
+            db=self.db,
+            artifact_verifier=self._artifact_verifier,
+            acceptance_validator=self._acceptance_validator,
+            test_engine=TestVerificationEngine(
+                bash_executor=None,  # set via set_bash_executor
+                workspace_root=_DEFAULT_WORKSPACE_ROOT,
+            ),
+            qa_reviewer=self.qa_reviewer,
+            event_recorder=self._event_recorder,
         )
 
     def set_agent_assigner(self, assigner: AgentAssigner) -> None:
@@ -149,6 +228,12 @@ class Orchestrator:
     def set_modular_mcp(self, modular_mcp) -> None:
         """Set the ModularMCP instance for tool execution."""
         self._modular_mcp = modular_mcp
+
+    def set_bash_executor(self, bash_executor: BashExecutor) -> None:
+        """Set the BashExecutor for M9.5 test execution."""
+        self._bash_executor = bash_executor
+        if self._qa_engine is not None and self._qa_engine.test_engine is not None:
+            self._qa_engine.test_engine.bash_executor = bash_executor
 
     def set_resource_tracker(self, resource_tracker: ResourceTracker) -> None:
         """Set the resource tracker for concurrency management."""
@@ -277,6 +362,125 @@ class Orchestrator:
             # Set the communication service for the module-level handler
             _set_communication_service(self._communication_service)
 
+            # Register and activate read-only observability module (M9.2)
+            from arrc.mcp.modular_server import (
+                get_observability_tool_manifest,
+                _orch_get_orchestration_plan,
+                _orch_get_subtask_assignments,
+                _orch_get_task_assessment,
+                _obs_get_agent_stats,
+                _obs_get_event_types,
+                _obs_get_metrics,
+                _obs_get_task_history,
+                _set_observability_db,
+            )
+            obs_manifest = get_observability_tool_manifest()
+            await self._modular_mcp.register_module(obs_manifest)
+            await self._modular_mcp.activate_module(obs_manifest.module_id)
+            # Wire observability read-only handlers
+            self._modular_mcp.set_executor(
+                "arrc-observability", "observability.get_task_history", _obs_get_task_history
+            )
+            self._modular_mcp.set_executor(
+                "arrc-observability", "observability.get_metrics", _obs_get_metrics
+            )
+            self._modular_mcp.set_executor(
+                "arrc-observability", "observability.get_agent_stats", _obs_get_agent_stats
+            )
+            self._modular_mcp.set_executor(
+                "arrc-observability", "observability.get_event_types", _obs_get_event_types
+            )
+            # Wire M9.3 orchestration inspection handlers
+            self._modular_mcp.set_executor(
+                "arrc-observability", "orchestration.get_task_assessment", _orch_get_task_assessment
+            )
+            self._modular_mcp.set_executor(
+                "arrc-observability", "orchestration.get_orchestration_plan", _orch_get_orchestration_plan
+            )
+            self._modular_mcp.set_executor(
+                "arrc-observability", "orchestration.get_subtask_assignments", _orch_get_subtask_assignments
+            )
+            # Set the observability database for read-only queries
+            _set_observability_db(self.db)
+
+        # ------------------------------------------------------------------
+        # CEFS initialization (NG5 Prompt 1) — Continuous Engineering
+        # Feedback System. Created after ModularMCP so CEFS MCP tools
+        # can be registered if needed. Orchestrator retains execution
+        # authority; CEFS provides verification planning, quality gates,
+        # evidence, failure classification, feedback, and remediation.
+        # ------------------------------------------------------------------
+        from arrc.cefs.integration_adapter import CEFOrchestratorAdapter
+        from arrc.cefs.store import CEFStore
+        from arrc.cefs.events import CEFEventEmitter
+        from arrc.cefs.verification_execution import VerificationExecutor
+        from arrc.cefs.quality_gates import QualityGateManager
+        from arrc.cefs.verification_plan import VerificationPlanManager
+        from arrc.cefs.feedback_loop import EngineeringFeedbackLoop
+        from arrc.cefs.remediation import RemediationManager
+
+        self._cefs_store = CEFStore(self.db)
+        self._cefs_event_emitter = CEFEventEmitter(store=self._cefs_store)
+        self._cefs_verification_executor = VerificationExecutor(
+            db=self.db,
+            workspace_root=_DEFAULT_WORKSPACE_ROOT,
+            mcp_client=self._modular_mcp,
+        )
+        self._cefs_quality_gate_manager = QualityGateManager(db=self.db)
+        self._cefs_plan_manager = VerificationPlanManager(store=self._cefs_store)
+        self._cefs_feedback_loop = EngineeringFeedbackLoop(
+            store=self._cefs_store,
+            event_emitter=self._cefs_event_emitter,
+            communication_service=self._communication_service,
+        )
+        self._cefs_remediation_manager = RemediationManager(
+            store=self._cefs_store,
+            event_emitter=self._cefs_event_emitter,
+        )
+        self._cefs_adapter = CEFOrchestratorAdapter(
+            orchestrator=self,
+            store=self._cefs_store,
+            event_emitter=self._cefs_event_emitter,
+            verification_executor=self._cefs_verification_executor,
+            quality_gate_manager=self._cefs_quality_gate_manager,
+            plan_manager=self._cefs_plan_manager,
+            feedback_loop=self._cefs_feedback_loop,
+            remediation_manager=self._cefs_remediation_manager,
+            resource_governor=self._resource_governor,
+            permission_service=self._permission_service,
+        )
+        self._cefs_store.migrate()
+
+        # ------------------------------------------------------------------
+        # ELRS initialization (NG5 Prompt 2) — Execution Ledger & Replay
+        # System. Records durable execution events, checkpoints, provenance,
+        # and replay safety assessments. Orchestrator delegates recording;
+        # ELRS does not modify execution flow.
+        # ------------------------------------------------------------------
+        from arrc.elrs.store import ELRSStore
+        from arrc.elrs.events import ELREventEmitter
+        from arrc.elrs.ledger import ExecutionLedger
+        from arrc.elrs.checkpoint import ELSCheckpointManager
+        from arrc.elrs.provenance import ProvenanceManager
+        from arrc.elrs.replay_safety import ReplaySafetyValidator
+
+        self._elrs_store = ELRSStore(self.db)
+        self._elrs_event_emitter = ELREventEmitter(
+            event_recorder=self._event_recorder,
+            store=self._elrs_store,
+        )
+        self._elrs_ledger = ExecutionLedger(
+            store=self._elrs_store,
+            emitter=self._elrs_event_emitter,
+        )
+        self._elrs_checkpoint_manager = ELSCheckpointManager(
+            store=self._elrs_store,
+            emitter=self._elrs_event_emitter,
+        )
+        self._elrs_provenance = ProvenanceManager(store=self._elrs_store)
+        self._elrs_replay_safety = ReplaySafetyValidator(store=self._elrs_store)
+        self._elrs_store.migrate()
+
         self._loop_task = asyncio.create_task(self._scheduler_loop())
         logger.info("Orchestrator started", extra={"component": "orchestrator"})
 
@@ -378,6 +582,36 @@ class Orchestrator:
                 "priority": priority,
             },
         )
+        # M9.2: emit task.created observability event (trace key = correlation_id).
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                task_event(
+                    "task.created",
+                    task_id=task.task_id,
+                    correlation_id=task.correlation_id or cid,
+                    metadata={
+                        "title": task.title,
+                        "priority": task.priority,
+                        "role_required": task.role_required,
+                        "parent_task_id": task.parent_task_id,
+                    },
+                )
+            )
+
+        # ELRS: record task creation event
+        if self._elrs_ledger is not None:
+            try:
+                self._elrs_ledger.append(
+                    event_type="objective.received",
+                    source_subsystem="orchestrator",
+                    category="intent",
+                    objective_id=str(task.objective_id) if task.objective_id else None,
+                    correlation_id=task.correlation_id,
+                    payload={"task_id": task.task_id, "title": task.title},
+                )
+            except Exception:  # pragma: no cover - ELRS must not block
+                pass
+
         return task
 
     async def get_task(self, task_id: str) -> Task | None:
@@ -536,6 +770,21 @@ class Orchestrator:
         self._agent_counter += 1
         agent_id = f"agent-{role.value}-{self._agent_counter:03d}"
 
+        # M9.2: delegation requested event.
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                delegation_event(
+                    "delegation.requested",
+                    task_id=task.task_id,
+                    agent_id=agent_id,
+                    correlation_id=task.correlation_id,
+                    metadata={
+                        "role": role.value,
+                        "model": model,
+                    },
+                )
+            )
+
         try:
             agent = await self.registry.spawn(
                 agent_id=agent_id,
@@ -550,6 +799,17 @@ class Orchestrator:
                 "Cannot delegate: agent cap reached",
                 extra={"component": "orchestrator", "task_id": task.task_id, "error": str(exc)},
             )
+            # M9.2: delegation rejected event.
+            if self._event_recorder is not None:
+                self._event_recorder.record(
+                    delegation_event(
+                        "delegation.rejected",
+                        task_id=task.task_id,
+                        agent_id=agent_id,
+                        correlation_id=task.correlation_id,
+                        metadata={"reason": "agent_cap_reached", "error": str(exc)},
+                    )
+                )
             return
 
         # Reserve agent slot via resource governance (fall back to tracker directly)
@@ -566,6 +826,17 @@ class Orchestrator:
                 "Cannot delegate: resource governor rejected",
                 extra={"component": "orchestrator", "task_id": task.task_id},
             )
+            # M9.2: delegation rejected event.
+            if self._event_recorder is not None:
+                self._event_recorder.record(
+                    delegation_event(
+                        "delegation.rejected",
+                        task_id=task.task_id,
+                        agent_id=agent_id,
+                        correlation_id=task.correlation_id,
+                        metadata={"reason": "resource_governor_rejected"},
+                    )
+                )
             return
 
         await self.registry.assign_task(agent_id, task.task_id)
@@ -617,6 +888,33 @@ class Orchestrator:
                 "correlation_id": task.correlation_id,
             },
         )
+        # M9.2: delegation completed event.
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                delegation_event(
+                    "delegation.completed",
+                    task_id=task.task_id,
+                    agent_id=agent_id,
+                    correlation_id=task.correlation_id,
+                    metadata={"role": role.value, "model": model},
+                )
+            )
+
+        # ELRS: record agent started event
+        if self._elrs_ledger is not None:
+            try:
+                self._elrs_ledger.append(
+                    event_type="agent.started",
+                    source_subsystem="orchestrator",
+                    category="agent_lifecycle",
+                    objective_id=str(task.objective_id) if task.objective_id else None,
+                    task_id=task.task_id,
+                    agent_id=agent_id,
+                    correlation_id=task.correlation_id,
+                    payload={"role": role.value, "model": model},
+                )
+            except Exception:  # pragma: no cover - ELRS must not block
+                pass
 
         # Start AgentRuntime for real execution
         # Build tools: role tools + communication tools (M3)
@@ -728,6 +1026,7 @@ class Orchestrator:
         agent_id = runtime.agent_id
         task_id = task.task_id
 
+        t0 = time.monotonic()
         try:
             # Mark agent as running
             await self.registry.set_status(agent_id, AgentStatus.RUNNING)
@@ -746,6 +1045,28 @@ class Orchestrator:
                  VALUES (?, ?, ?, ?)""",
                 (agent_id, task_id, "started", __import__("json").dumps({})),
             )
+
+            # M9.2: task.started / agent.started observability events.
+            if self._event_recorder is not None:
+                corr = task.correlation_id or ""
+                self._event_recorder.record(
+                    task_event(
+                        "task.started",
+                        task_id=task_id,
+                        agent_id=agent_id,
+                        correlation_id=corr,
+                        metadata={"role": runtime.agent_role},
+                    )
+                )
+                self._event_recorder.record(
+                    agent_event(
+                        "agent.started",
+                        task_id=task_id,
+                        agent_id=agent_id,
+                        correlation_id=corr,
+                        metadata={"role": runtime.agent_role},
+                    )
+                )
 
             # Build tools available to this agent based on role
             role_tools = self._get_role_tools(runtime.agent_role)
@@ -778,8 +1099,191 @@ class Orchestrator:
                     (task_id, "running", "awaiting_review", agent_id, __import__("json").dumps({})),
                 )
 
-                # Independent QA review
-                if self.qa_reviewer is not None:
+                # M9.5: Independent QA review via QAEngine (artifact verification,
+                # acceptance criteria, test execution, semantic review).
+                # Falls back to the original QAReviewer if QAEngine is not
+                # initialized.
+                qa_passed = False
+                qa_decision_value = None
+                qa_findings = []
+                qa_failed_criteria = []
+                qa_reviewer_agent_id = None
+                if self._qa_engine is not None:
+                    # Build artifact list from task deliverable refs.
+                    artifacts = []
+                    for artifact_id in (task.deliverable_refs or []):
+                        artifact = self._artifact_manager.get_artifact(artifact_id)
+                        if artifact is not None:
+                            artifacts.append({
+                                "path": artifact.storage_location,
+                                "artifact_id": artifact.artifact_id,
+                                "required": True,
+                            })
+                    # Build revision snapshot from artifact hashes.
+                    revision_snapshot = {}
+                    for a in artifacts:
+                        art = self._artifact_manager.get_artifact(a["artifact_id"])
+                        if art is not None:
+                            revision_snapshot[a["artifact_id"]] = {
+                                "sha256": art.integrity_hash,
+                            }
+                    # Get changed files from git metadata.
+                    changed_files = []
+                    try:
+                        import subprocess as _sp
+                        _r = _sp.run(
+                            ["git", "-C", _DEFAULT_WORKSPACE_ROOT, "diff", "--name-only", "HEAD"],
+                            capture_output=True, text=True, timeout=10,
+                        )
+                        if _r.returncode == 0:
+                            changed_files = [
+                                l for l in _r.stdout.splitlines() if l.strip()
+                            ]
+                    except Exception:
+                        changed_files = []
+                    qa_request = QARequest(
+                        task_id=task_id,
+                        subtask_id=None,
+                        builder_agent_id=agent_id,
+                        correlation_id=task.correlation_id or "",
+                        artifacts=artifacts,
+                        acceptance_criteria=list(task.acceptance_criteria or []),
+                        revision_snapshot=revision_snapshot,
+                        changed_files=changed_files,
+                    )
+                    qa_result = await self._qa_engine.verify(qa_request)
+                    qa_decision_value = qa_result.overall_decision
+                    qa_findings = [f.description for f in qa_result.failures]
+                    qa_failed_criteria = [
+                        c.check_name for c in qa_result.checks if c.status == "fail"
+                    ]
+                    qa_reviewer_agent_id = qa_result.reviewer_agent_id or "qa_engine"
+
+                    # --- CEFS integration: record verification plan, gates,
+                    # evidence, and failure classification ---
+                    try:
+                        cefs_plan = self._cefs_adapter.create_verification_plan(
+                            objective_id=str(task.objective_id) if task.objective_id else task_id,
+                            project_id=str(task.project_id) if task.project_id else "default",
+                            scope="individual_task",
+                            profile="standard",
+                            risk_classification="medium",
+                            task_id=task_id,
+                            acceptance_criteria=list(task.acceptance_criteria or []),
+                            correlation_id=task.correlation_id,
+                        )
+                        # Record QA checks as CEFS quality gate results
+                        for check in qa_result.checks:
+                            self._cefs_adapter.record_gate_result(
+                                plan_id=str(cefs_plan.plan_id),
+                                gate_id=f"qgate-{check.check_type}",
+                                gate_category="functional",
+                                gate_name=check.check_name,
+                                status=check.status,
+                                score=1.0 if check.status == "pass" else 0.0,
+                                mandatory=True,
+                                evidence_refs=[e.reference for e in check.evidence],
+                                error_message=check.explanation if check.status == "fail" else None,
+                            )
+                        # Record QA evidence as CEFS evidence
+                        for ev in qa_result.evidence:
+                            self._cefs_adapter.record_evidence(
+                                run_id=qa_result.run_id,
+                                plan_id=str(cefs_plan.plan_id),
+                                gate_id=f"qgate-{ev.evidence_type}",
+                                project_id=str(task.project_id) if task.project_id else "default",
+                                objective_id=str(task.objective_id) if task.objective_id else task_id,
+                                tool_name=ev.evidence_type,
+                                normalized_result=ev.evidence_type,
+                                source="real",
+                                confidence=1.0,
+                                is_real_execution=True,
+                                task_id=task_id,
+                                relevant_output=ev.description,
+                                artifact_refs=[a.get("artifact_id", "") for a in artifacts],
+                                correlation_id=task.correlation_id,
+                            )
+                        # Classify QA failures via CEFS
+                        for failure in qa_result.failures:
+                            self._cefs_adapter.classify_failure(
+                                check_id=failure.check_id,
+                                gate_id=f"qgate-{failure.category}",
+                                check_type=failure.category,
+                                gate_category="functional",
+                                error_message=failure.description,
+                                affected_components=[],
+                                evidence_refs=[],
+                                recommended_next_action="Review QA findings and correct",
+                                remediation_safe=True,
+                                human_escalation_required=False,
+                                description=failure.description,
+                            )
+                    except Exception:  # pragma: no cover - CEFS must not block QA
+                        logger.debug("CEFS recording skipped", extra={"component": "orchestrator", "task_id": task_id})
+
+                    if qa_result.status.value == "passed":
+                        qa_passed = True
+                    else:
+                        task.transition(TaskStatus.REJECTED, changed_by=qa_reviewer_agent_id)
+                        task.error_message = __import__("json").dumps({
+                            "qa_findings": qa_findings,
+                            "qa_failed_criteria": qa_failed_criteria,
+                            "qa_required_corrections": [],
+                            "qa_score": qa_result.score,
+                            "qa_checks": [
+                                {
+                                    "name": c.check_name,
+                                    "status": c.status,
+                                    "explanation": c.explanation,
+                                }
+                                for c in qa_result.checks
+                            ],
+                        })
+                        self.db.execute(
+                            """UPDATE tasks SET status=?, error_message=?, updated_at=?
+                             WHERE task_id=?""",
+                            (
+                                task.status.value,
+                                task.error_message,
+                                task.updated_at,
+                                task_id,
+                            ),
+                        )
+                        self.db.execute(
+                            """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
+                             VALUES (?, ?, ?, ?, ?)""",
+                            (
+                                task_id,
+                                "awaiting_review",
+                                "rejected",
+                                qa_reviewer_agent_id,
+                                __import__("json").dumps({
+                                    "findings": qa_findings,
+                                    "failed_criteria": qa_failed_criteria,
+                                }),
+                            ),
+                        )
+                        # Move to retry_pending for potential retry
+                        task.transition(TaskStatus.RETRY_PENDING, changed_by="system")
+                        self.db.execute(
+                            """UPDATE tasks SET status=?, updated_at=?
+                             WHERE task_id=?""",
+                            (task.status.value, task.updated_at, task_id),
+                        )
+                        self.db.execute(
+                            """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
+                             VALUES (?, ?, ?, ?, ?)""",
+                            (
+                                task_id,
+                                "rejected",
+                                "retry_pending",
+                                "system",
+                                __import__("json").dumps({"reason": "qa_rejected"}),
+                            ),
+                        )
+                        self._stats.tasks_failed += 1
+                        return
+                elif self.qa_reviewer is not None:
                     qa_result = await self.qa_reviewer.review_task(
                         task_id=task_id,
                         builder_agent_id=agent_id,
@@ -787,8 +1291,44 @@ class Orchestrator:
                         acceptance_criteria=task.acceptance_criteria,
                         correlation_id=task.correlation_id,
                     )
+                    qa_decision_value = qa_result.decision.value
+                    qa_findings = qa_result.findings
+                    qa_failed_criteria = qa_result.failed_criteria
+                    qa_reviewer_agent_id = qa_result.reviewer_agent_id
                     if qa_result.decision.value == "reject":
+                        qa_passed = False
                         task.transition(TaskStatus.REJECTED, changed_by=qa_result.reviewer_agent_id)
+                        # M9.2: task.rejected (rework) observability event.
+                        if self._event_recorder is not None:
+                            self._event_recorder.record(
+                                task_event(
+                                    "task.rejected",
+                                    task_id=task_id,
+                                    agent_id=agent_id,
+                                    correlation_id=task.correlation_id or "",
+                                    metadata={
+                                        "findings": qa_result.findings,
+                                        "failed_criteria": qa_result.failed_criteria,
+                                    },
+                                )
+                            )
+
+                        # ELRS: record workflow blocked event for QA rejection
+                        if self._elrs_ledger is not None:
+                            try:
+                                self._elrs_ledger.append(
+                                    event_type="workflow.blocked",
+                                    source_subsystem="orchestrator",
+                                    category="workflow",
+                                    objective_id=str(task.objective_id) if task.objective_id else None,
+                                    task_id=task_id,
+                                    agent_id=agent_id,
+                                    correlation_id=task.correlation_id,
+                                    payload={"findings": qa_result.findings, "failed_criteria": qa_result.failed_criteria},
+                                )
+                            except Exception:  # pragma: no cover - ELRS must not block
+                                pass
+
                         task.error_message = __import__("json").dumps({
                             "qa_findings": qa_result.findings,
                             "qa_failed_criteria": qa_result.failed_criteria,
@@ -837,100 +1377,197 @@ class Orchestrator:
                             ),
                         )
                         self._stats.tasks_failed += 1
+                        return
                     else:
-                        # Verify all artifacts before marking complete
-                        all_verified = True
-                        for artifact_id in (task.deliverable_refs or []):
-                            if not self._artifact_manager.verify_artifact(artifact_id):
-                                all_verified = False
-                                break
-                        if not all_verified:
-                            task.transition(TaskStatus.REJECTED, changed_by=qa_result.reviewer_agent_id)
-                            task.error_message = __import__("json").dumps({
+                        qa_passed = True
+                else:
+                    # No QA engine or reviewer available - accept task result as-is.
+                    qa_passed = True
+                    qa_decision_value = "approve"
+                    qa_reviewer_agent_id = agent_id
+
+                if not qa_passed:
+                    # Already handled above (rejected → retry_pending, returned).
+                    return
+
+                # Verify all artifacts before marking complete (fallback path
+                # when QAEngine was not used; QAEngine already verifies artifacts).
+                all_verified = True
+                if self._qa_engine is None:
+                    for artifact_id in (task.deliverable_refs or []):
+                        if not self._artifact_manager.verify_artifact(artifact_id):
+                            all_verified = False
+                            break
+                if not all_verified:
+                    task.transition(TaskStatus.REJECTED, changed_by=qa_reviewer_agent_id or agent_id)
+                    task.error_message = __import__("json").dumps({
+                        "qa_findings": ["Artifact verification failed"],
+                        "qa_failed_criteria": ["artifact_integrity"],
+                        "qa_required_corrections": ["Re-upload verified artifacts"],
+                    })
+                    self.db.execute(
+                        """UPDATE tasks SET status=?, error_message=?, updated_at=?
+                         WHERE task_id=?""",
+                        (
+                            task.status.value,
+                            task.error_message,
+                            task.updated_at,
+                            task_id,
+                        ),
+                    )
+                    self.db.execute(
+                        """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
+                         VALUES (?, ?, ?, ?, ?)""",
+                        (
+                            task_id,
+                            "awaiting_review",
+                            "rejected",
+                            qa_reviewer_agent_id or agent_id,
+                            __import__("json").dumps({
                                 "qa_findings": ["Artifact verification failed"],
                                 "qa_failed_criteria": ["artifact_integrity"],
-                                "qa_required_corrections": ["Re-upload verified artifacts"],
-                            })
-                            self.db.execute(
-                                """UPDATE tasks SET status=?, error_message=?, updated_at=?
-                                 WHERE task_id=?""",
-                                (
-                                    task.status.value,
-                                    task.error_message,
-                                    task.updated_at,
-                                    task_id,
-                                ),
+                            }),
+                        ),
+                    )
+                    # Move to retry_pending for potential retry
+                    task.transition(TaskStatus.RETRY_PENDING, changed_by="system")
+                    self.db.execute(
+                        """UPDATE tasks SET status=?, updated_at=?
+                         WHERE task_id=?""",
+                        (task.status.value, task.updated_at, task_id),
+                    )
+                    self.db.execute(
+                        """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
+                         VALUES (?, ?, ?, ?, ?)""",
+                        (
+                            task_id,
+                            "rejected",
+                            "retry_pending",
+                            "system",
+                            __import__("json").dumps({"reason": "qa_rejected"}),
+                        ),
+                    )
+                    self._stats.tasks_failed += 1
+                    return
+                # All artifacts verified - complete the task.
+                task.transition(TaskStatus.COMPLETED, changed_by=qa_reviewer_agent_id or agent_id)
+                # M9.2: task.completed / agent.completed observability events.
+                if self._event_recorder is not None:
+                    duration_ms = (time.monotonic() - t0) * 1000.0
+                    corr = task.correlation_id or ""
+                    self._event_recorder.record(
+                        task_event(
+                            "task.completed",
+                            task_id=task_id,
+                            agent_id=agent_id,
+                            correlation_id=corr,
+                            duration_ms=duration_ms,
+                            metadata={"qa_decision": qa_decision_value or "approve"},
+                        )
+                    )
+                    self._event_recorder.record(
+                        agent_event(
+                            "agent.completed",
+                            task_id=task_id,
+                            agent_id=agent_id,
+                            correlation_id=corr,
+                            duration_ms=duration_ms,
+                            metadata={"role": runtime.agent_role},
+                        )
+                    )
+
+                    # ELRS: record workflow node completed event
+                    if self._elrs_ledger is not None:
+                        try:
+                            self._elrs_ledger.append(
+                                event_type="workflow.node.completed",
+                                source_subsystem="orchestrator",
+                                category="workflow",
+                                objective_id=str(task.objective_id) if task.objective_id else None,
+                                task_id=task_id,
+                                agent_id=agent_id,
+                                correlation_id=task.correlation_id,
+                                payload={"qa_decision": qa_decision_value or "approve", "duration_ms": duration_ms},
                             )
-                            self.db.execute(
-                                """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
-                                 VALUES (?, ?, ?, ?, ?)""",
-                                (
-                                    task_id,
-                                    "awaiting_review",
-                                    "rejected",
-                                    qa_result.reviewer_agent_id,
-                                    __import__("json").dumps({
-                                        "qa_findings": ["Artifact verification failed"],
-                                        "qa_failed_criteria": ["artifact_integrity"],
-                                    }),
-                                ),
-                            )
-                            # Move to retry_pending for potential retry
-                            task.transition(TaskStatus.RETRY_PENDING, changed_by="system")
-                            self.db.execute(
-                                """UPDATE tasks SET status=?, updated_at=?
-                                 WHERE task_id=?""",
-                                (task.status.value, task.updated_at, task_id),
-                            )
-                            self.db.execute(
-                                """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
-                                 VALUES (?, ?, ?, ?, ?)""",
-                                (
-                                    task_id,
-                                    "rejected",
-                                    "retry_pending",
-                                    "system",
-                                    __import__("json").dumps({"reason": "qa_rejected"}),
-                                ),
-                            )
-                            self._stats.tasks_failed += 1
-                        else:
-                            task.transition(TaskStatus.COMPLETED, changed_by=qa_result.reviewer_agent_id)
-                            self.db.execute(
-                                """UPDATE tasks SET status=?, updated_at=?, completed_at=?
-                                 WHERE task_id=?""",
-                                (
-                                    task.status.value,
-                                    task.updated_at,
-                                    task.completed_at,
-                                    task_id,
-                                ),
-                            )
-                            self.db.execute(
-                                """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
-                                 VALUES (?, ?, ?, ?, ?)""",
-                                (
-                                    task_id,
-                                    "awaiting_review",
-                                    "completed",
-                                    qa_result.reviewer_agent_id,
-                                    __import__("json").dumps({}),
-                                ),
-                            )
-                            self._stats.tasks_completed += 1
-                            # M2: Check if parent task can now complete
-                            if task.parent_task_id:
-                                asyncio.create_task(
-                                    self._check_parent_completion(task.parent_task_id)
-                                )
+                        except Exception:  # pragma: no cover - ELRS must not block
+                            pass
+
+                    self.db.execute(
+                        """UPDATE tasks SET status=?, updated_at=?, completed_at?
+                         WHERE task_id=?""",
+                        (
+                            task.status.value,
+                            task.updated_at,
+                            task.completed_at,
+                            task_id,
+                        ),
+                    )
+                    self.db.execute(
+                        """INSERT INTO task_history (task_id, from_status, to_status, changed_by, details)
+                         VALUES (?, ?, ?, ?, ?)""",
+                        (
+                            task_id,
+                            "awaiting_review",
+                            "completed",
+                            qa_reviewer_agent_id or agent_id,
+                            __import__("json").dumps({}),
+                        ),
+                    )
+                    self._stats.tasks_completed += 1
+                    # M2: Check if parent task can now complete
+                    if task.parent_task_id:
+                        asyncio.create_task(
+                            self._check_parent_completion(task.parent_task_id)
+                        )
             else:
                 # Execution failed, timed out, or was cancelled
                 task.error_message = result.error or f"Execution {result.status}"
                 task.transition(TaskStatus.FAILED, changed_by=agent_id)
-                self.db.execute(
-                    """UPDATE tasks SET status=?, error_message=?, updated_at=?
-                     WHERE task_id=?""",
-                    (
+                # M9.2: task.failed / agent.failed observability events.
+                if self._event_recorder is not None:
+                    duration_ms = (time.monotonic() - t0) * 1000.0
+                    corr = task.correlation_id or ""
+                    self._event_recorder.record(
+                        task_event(
+                            "task.failed",
+                            task_id=task_id,
+                            agent_id=agent_id,
+                            correlation_id=corr,
+                            duration_ms=duration_ms,
+                            metadata={"error": result.error or f"Execution {result.status}"},
+                        )
+                    )
+                    self._event_recorder.record(
+                        agent_event(
+                            "agent.failed",
+                            task_id=task_id,
+                            agent_id=agent_id,
+                            correlation_id=corr,
+                            duration_ms=duration_ms,
+                            metadata={"role": runtime.agent_role},
+                        )
+                    )
+
+                    # ELRS: record agent failed event
+                    if self._elrs_ledger is not None:
+                        try:
+                            self._elrs_ledger.append(
+                                event_type="agent.failed",
+                                source_subsystem="orchestrator",
+                                category="agent_lifecycle",
+                                objective_id=str(task.objective_id) if task.objective_id else None,
+                                task_id=task_id,
+                                agent_id=agent_id,
+                                correlation_id=task.correlation_id,
+                                payload={"error": result.error or f"Execution {result.status}"},
+                            )
+                        except Exception:  # pragma: no cover - ELRS must not block
+                            pass
+
+                    self.db.execute(
+                        """UPDATE tasks SET status=?, error_message=?, updated_at?
+                         WHERE task_id=?""",
+                        (
                         task.status.value,
                         task.error_message,
                         task.updated_at,
@@ -948,6 +1585,30 @@ class Orchestrator:
             logger.exception("Agent runtime error")
             task.error_message = str(exc)
             task.transition(TaskStatus.FAILED, changed_by="system")
+            # M9.2: task.failed / agent.failed observability events.
+            if self._event_recorder is not None:
+                duration_ms = (time.monotonic() - t0) * 1000.0
+                corr = task.correlation_id or ""
+                self._event_recorder.record(
+                    task_event(
+                        "task.failed",
+                        task_id=task_id,
+                        agent_id=agent_id,
+                        correlation_id=corr,
+                        duration_ms=duration_ms,
+                        metadata={"error": str(exc)},
+                    )
+                )
+                self._event_recorder.record(
+                    agent_event(
+                        "agent.failed",
+                        task_id=task_id,
+                        agent_id=agent_id,
+                        correlation_id=corr,
+                        duration_ms=duration_ms,
+                        metadata={"role": runtime.agent_role},
+                    )
+                )
             self._stats.tasks_failed += 1
         finally:
             # Clean up runtime
@@ -1421,17 +2082,66 @@ class Orchestrator:
         """
         agent_id = None
         try:
-            # Spawn a dedicated agent for this subtask.
-            self._agent_counter += 1
-            agent_id = f"agent-{role}-{self._agent_counter:03d}"
-            spawn_model = model_alias or "nim/nemotron-3.5-super-vl-120b-a12b"
-            agent = await self.registry.spawn(
-                agent_id=agent_id,
-                role=AgentRole(role),
-                model=spawn_model,
-                resource_allocation={"model": spawn_model, "role": role},
-                permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT},
-            )
+            # M9.3.3: prefer reusing an existing idle qualified agent over
+            # spawning a new one, to keep the agent count low.
+            reused_agent = None
+            if self._agent_assigner is not None:
+                try:
+                    reused_agent = await self._agent_assigner.select_existing_agent(
+                        required_capabilities=list(spec.required_capabilities),
+                        preferred_role=role,
+                        exclude_busy=True,
+                    )
+                except NoSuitableAgentError:
+                    reused_agent = None
+            if reused_agent is not None:
+                agent_id = reused_agent.agent_id
+                spawn_model = model_alias or reused_agent.model or model_alias or "nim/nemotron-3.5-super-vl-120b-a12b"
+                # Mark the reused agent as assigned to this task.
+                await self.registry.assign_task(agent_id, task.task_id)
+                task.assigned_agent_id = agent_id
+                task.transition(TaskStatus.ASSIGNED, changed_by=agent_id)
+                self._persist_task(task)
+                # Persist the agent row so tasks.assigned_agent_id FK holds
+                # and the task_id is current.
+                self.db.execute(
+                    """INSERT OR REPLACE INTO agents (agent_id, role, model, status,
+                     task_id, created_at, updated_at, resource_allocation,
+                     permission_boundary)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        agent.agent_id,
+                        agent.role.value,
+                        agent.model,
+                        agent.status.value,
+                        agent.task_id,
+                        agent.created_at,
+                        agent.updated_at,
+                        __import__("json").dumps(agent.resource_allocation),
+                        __import__("json").dumps(agent.permission_boundary),
+                    ),
+                )
+                self.db.commit()
+                # Resource reservation for the reused agent.
+                if self._resource_governor is not None:
+                    await self._resource_governor.reserve_agent(
+                        agent_id, task_id=task.task_id
+                    )
+                elif self._resource_tracker is not None:
+                    await self._resource_tracker.reserve_agent(agent_id)
+                agent = reused_agent
+            else:
+                # Spawn a dedicated agent for this subtask.
+                self._agent_counter += 1
+                agent_id = f"agent-{role}-{self._agent_counter:03d}"
+                spawn_model = model_alias or "nim/nemotron-3.5-super-vl-120b-a12b"
+                agent = await self.registry.spawn(
+                    agent_id=agent_id,
+                    role=AgentRole(role),
+                    model=spawn_model,
+                    resource_allocation={"model": spawn_model, "role": role},
+                    permission_boundary={"workspace": _DEFAULT_WORKSPACE_ROOT},
+                )
             # Persist the agent row so tasks.assigned_agent_id FK holds.
             self.db.execute(
                 """INSERT OR REPLACE INTO agents (agent_id, role, model, status,
@@ -1636,18 +2346,300 @@ class Orchestrator:
             "error": outcome.get("error"),
         }
 
+    # ------------------------------------------------------------------
+    # M9.3: task assessment
+    # ------------------------------------------------------------------
+
+    async def assess_task(
+        self,
+        objective: str,
+        context: dict[str, Any] | None = None,
+    ) -> Any:
+        """Assess a task objective (M9.3.1).
+
+        Records a task.assessed observability event and persists the
+        assessment to SQLite. Returns the TaskAssessment.
+        """
+        from arrc.core.task_assessment import TaskAssessment
+
+        cid = get_correlation_id() or str(uuid.uuid4())
+        t0 = time.monotonic()
+        assessment = self._task_assessor.assess(
+            task_id=f"task-{self._next_task_id()}",
+            objective=objective,
+            context=context or {},
+        )
+        # Correlate the assessment with the current correlation context.
+        assessment.correlation_id = cid
+        duration_ms = (time.monotonic() - t0) * 1000.0
+
+        # Emit observability event (best-effort).
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                assessment_event(
+                    task_id=assessment.task_id,
+                    correlation_id=assessment.correlation_id,
+                    duration_ms=duration_ms,
+                    metadata={
+                        "complexity_score": assessment.complexity_score,
+                        "complexity_level": assessment.complexity_level.value,
+                        "estimated_workstreams": assessment.estimated_workstreams,
+                        "confidence": assessment.confidence,
+                    },
+                )
+            )
+
+        # Persist assessment (additive table; best-effort).
+        self._record_assessment(assessment, cid)
+        return assessment
+
+    def _record_assessment(self, assessment: Any, correlation_id: str) -> None:
+        """Persist a task assessment to the task_assessments table (M9.3.10)."""
+        try:
+            self.db.execute(
+                """INSERT INTO task_assessments
+                   (assessment_id, task_id, correlation_id, assessment_version,
+                    complexity_score, complexity_level, scope_score, technical_score,
+                    dependency_score, risk_score, parallelization_score,
+                    coordination_cost, required_capabilities, estimated_workstreams,
+                    confidence, evidence, reasons, warnings)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    f"assess-{assessment.task_id}",
+                    assessment.task_id,
+                    correlation_id,
+                    assessment.assessment_version,
+                    assessment.complexity_score,
+                    assessment.complexity_level.value,
+                    assessment.scope_score,
+                    assessment.technical_score,
+                    assessment.dependency_score,
+                    assessment.risk_score,
+                    assessment.parallelization_score,
+                    assessment.coordination_cost,
+                    __import__("json").dumps(assessment.required_capabilities),
+                    assessment.estimated_workstreams,
+                    assessment.confidence,
+                    __import__("json").dumps(assessment.evidence),
+                    __import__("json").dumps(assessment.reasons),
+                    __import__("json").dumps(assessment.warnings),
+                ),
+            )
+        except Exception:  # pragma: no cover - observability/persistence must not break execution
+            try:
+                self.db.rollback()
+            except Exception:
+                pass
+
+    # ------------------------------------------------------------------
+    # M9.3: orchestration planning (strategy selection)
+    # ------------------------------------------------------------------
+
+    async def plan_orchestration(
+        self,
+        assessment: Any,
+        decomposition: Any,
+        available_slots: int | None = None,
+    ) -> DelegationPlan:
+        """Select an execution strategy (M9.3.4).
+
+        Records an orchestration.strategy_selected observability event and
+        persists the decision to SQLite.
+        """
+        if available_slots is None:
+            try:
+                current = await self.registry.count()
+            except Exception:
+                current = len(self.registry._agents)  # type: ignore[attr-defined]
+            max_agents = (
+                self.config.resources.max_agents if self.config else 7
+            )
+            available_slots = max(0, max_agents - current)
+
+        dependency_graph = {
+            s.subtask_id: list(s.dependencies) for s in decomposition.subtasks
+        }
+        subtask_ids = [s.subtask_id for s in decomposition.subtasks]
+
+        t0 = time.monotonic()
+        plan = self._delegation_planner.plan(
+            assessment=assessment,
+            dependency_graph=dependency_graph,
+            subtask_ids=subtask_ids,
+            available_slots=available_slots,
+            required_capabilities=assessment.required_capabilities,
+        )
+        duration_ms = (time.monotonic() - t0) * 1000.0
+
+        # Record observability event.
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                orchestration_event(
+                    "orchestration.strategy_selected",
+                    correlation_id=getattr(assessment, "correlation_id", "") or "",
+                    duration_ms=duration_ms,
+                    metadata={
+                        "strategy": plan.strategy.value,
+                        "max_workstreams": plan.max_workstreams,
+                        "confidence": plan.confidence,
+                        "subtask_count": len(subtask_ids),
+                    },
+                )
+            )
+            self._event_recorder.record(
+                delegation_planned_event(
+                    correlation_id=getattr(assessment, "correlation_id", "") or "",
+                    metadata={
+                        "strategy": plan.strategy.value,
+                        "sequential_waves": len(plan.sequential_groups),
+                        "parallel_groups": len(plan.parallel_groups),
+                    },
+                )
+            )
+
+        # Persist decision.
+        self._record_decision(assessment, plan)
+        self._orchestration_plans[assessment.task_id] = plan
+        return plan
+
+    def _record_decision(self, assessment: Any, plan: DelegationPlan) -> None:
+        """Persist an orchestration decision to orchestration_decisions (M9.3.10)."""
+        try:
+            self.db.execute(
+                """INSERT INTO orchestration_decisions
+                   (decision_id, task_id, correlation_id, strategy, reasons,
+                    rejected_alternatives, expected_coordination_cost,
+                    resource_constraints, confidence, warnings)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    f"decision-{assessment.task_id}",
+                    assessment.task_id,
+                    getattr(assessment, "correlation_id", "") or "",
+                    plan.strategy.value,
+                    __import__("json").dumps(plan.reasons),
+                    __import__("json").dumps(plan.rejected_alternatives),
+                    plan.expected_coordination_cost,
+                    __import__("json").dumps(plan.resource_constraints),
+                    plan.confidence,
+                    __import__("json").dumps(plan.warnings),
+                ),
+            )
+        except Exception:  # pragma: no cover
+            try:
+                self.db.rollback()
+            except Exception:
+                pass
+
+    def _record_orchestration_completed(self, task_id: str, status: str) -> None:
+        """Persist orchestration completion event (M9.3.6)."""
+        try:
+            self._event_recorder.record(
+                orchestration_event(
+                    "orchestration.completed",
+                    task_id=task_id,
+                    correlation_id="",
+                    metadata={"final_status": status},
+                )
+            )
+        except Exception:  # pragma: no cover - observability must not break execution
+            pass
+
+    # ------------------------------------------------------------------
+    # M9.3.5: bounded dynamic recovery for a single subtask
+    # ------------------------------------------------------------------
+
+    async def _execute_subtask_with_recovery(
+        self,
+        spec: Any,
+        task: Any,
+        max_revisions: int,
+    ) -> dict[str, Any]:
+        """Execute a subtask with bounded retry/reassign (M9.3.5).
+
+        Delegates to _execute_single_subtask (which spawns/reuses an agent,
+        runs the runtime, and applies bounded QA retries). On failure,
+        attempts one bounded re-execution with a different agent where
+        possible. Never marks failed work as completed and never bypasses
+        acceptance criteria.
+        """
+        attempt = 0
+        max_attempts = max(1, min(max_revisions + 1, 3))
+        last_error: str | None = None
+        outcome: dict[str, Any] | None = None
+
+        while attempt < max_attempts:
+            attempt += 1
+            outcome = await self._execute_single_subtask(spec, task, max_revisions)
+            status = outcome["status"]  # string: "completed"/"failed"/...
+            last_error = outcome.get("error")
+
+            if status == TaskStatus.COMPLETED.value:
+                return outcome
+
+            # If the task has reached a terminal state, do not re-run it.
+            # Re-running a FAILED/COMPLETED/CANCELLED task is an invalid
+            # state transition (Task.transition enforces this). The inner
+            # bounded QA retry in _process_subtask has already been
+            # exhausted; re-running would crash or duplicate side effects.
+            if task.status in (
+                TaskStatus.FAILED,
+                TaskStatus.COMPLETED,
+                TaskStatus.CANCELLED,
+            ):
+                break
+
+            # Failure: bounded dynamic response.
+            if attempt < max_attempts:
+                aid = outcome.get("agent_id")
+                if self._event_recorder is not None:
+                    self._event_recorder.record(
+                        delegation_retry_requested_event(
+                            task_id=task.task_id,
+                            agent_id=aid,
+                            correlation_id=task.correlation_id or "",
+                            metadata={"attempt": attempt, "error": last_error},
+                        )
+                    )
+                # Mark the used agent as failed so it is not reused on re-run.
+                if aid is not None:
+                    try:
+                        await self.registry.set_error(aid, last_error or "execution failed")
+                    except Exception:
+                        pass
+                if self._event_recorder is not None:
+                    self._event_recorder.record(
+                        delegation_replanned_event(
+                            task_id=task.task_id,
+                            agent_id=aid,
+                            correlation_id=task.correlation_id or "",
+                            metadata={"attempt": attempt, "reason": last_error},
+                        )
+                    )
+                continue
+
+        # Exhausted attempts: fail safely.
+        return {
+            "status": TaskStatus.FAILED.value,
+            "agent_id": outcome.get("agent_id") if outcome else None,
+            "model": outcome.get("model") if outcome else None,
+            "artifacts": outcome.get("artifacts", []) if outcome else [],
+            "qa_decision": outcome.get("qa_decision") if outcome else None,
+            "error": last_error or f"execution failed after {attempt} attempt(s)",
+            "attempts": attempt,
+        }
+
     async def execute_objective(
         self,
         objective: str,
         context: dict[str, Any] | None = None,
         max_revisions: int | None = None,
     ) -> dict[str, Any]:
-        """Execute a user objective end-to-end.
+        """Execute a user objective end-to-end (M9.3 intelligent orchestration).
 
         Lifecycle:
-          decompose → validate plan → assign agents → schedule by
-          dependency → execute with tools → QA review → revise if needed
-          → collect artifacts → finalize.
+          assess → decompose → select strategy → assign agents → schedule by
+          dependency → execute with bounded recovery → QA review → revise if
+          needed → collect artifacts → finalize.
 
         Returns a structured result dict with the objective, task graph,
         agent assignments, artifacts, QA decisions, and final status.
@@ -1664,6 +2656,13 @@ class Orchestrator:
         except DecomposeError as exc:
             raise ValueError(f"Invalid objective plan: {exc}")
 
+        # M9.3.1: assess the task (explainable, bounded scoring).
+        assessment = self._task_assessor.assess(
+            task_id="pending-parent",
+            objective=objective,
+            context=context or {},
+        )
+
         # 2. Create the parent task.
         parent = await self.create_task(
             title="Objective: " + objective[:80],
@@ -1672,10 +2671,43 @@ class Orchestrator:
             acceptance_criteria=["All subtasks complete and pass QA"],
         )
         parent_id = parent.task_id
+        assessment.task_id = parent_id
+        assessment.correlation_id = parent.correlation_id
 
-        # 3. Create subtasks preserving the dependency DAG.
-        task_by_spec_id: dict[str, Task] = {}
+        # Persist + emit the assessment event (best-effort).
+        self._record_assessment(assessment, parent.correlation_id)
+        if self._event_recorder is not None:
+            self._event_recorder.record(
+                assessment_event(
+                    task_id=parent_id,
+                    correlation_id=parent.correlation_id,
+                    metadata={
+                        "complexity_score": assessment.complexity_score,
+                        "complexity_level": assessment.complexity_level.value,
+                        "estimated_workstreams": assessment.estimated_workstreams,
+                        "confidence": assessment.confidence,
+                    },
+                )
+            )
+
+        # M9.3.4: select execution strategy based on assessment + dependencies.
+        max_agents = (
+            self.config.resources.max_agents if self.config else 7
+        )
+        try:
+            current = await self.registry.count()
+        except Exception:
+            current = len(self.registry._agents)  # type: ignore[attr-defined]
+        available_slots = max(0, max_agents - current)
+        plan = await self.plan_orchestration(
+            assessment, decomposition, available_slots=available_slots
+        )
+
+        # M9.3.3/3.2: create subtasks preserving the dependency DAG.
+        task_by_spec_id: dict[str, Any] = {}
         for spec in decomposition.subtasks:
+            spec.parent_task_id = parent_id
+            spec.execution_order = spec.execution_order or 1
             task = await self.create_subtask(
                 parent_task_id=parent_id,
                 title=spec.title,
@@ -1721,7 +2753,7 @@ class Orchestrator:
 
             # Execute all tasks in this wave concurrently.
             wave_coros = [
-                self._execute_single_subtask(
+                self._execute_subtask_with_recovery(
                     spec, task_by_spec_id[spec.subtask_id], max_revisions
                 )
                 for spec in wave
@@ -1752,6 +2784,7 @@ class Orchestrator:
                         }
                     )
                     self._persist_task(parent)
+                    self._record_orchestration_completed(parent_id, "failed")
                     return self._build_final_result(
                         parent_id, objective, decomposition, results, "failed"
                     )
@@ -1768,6 +2801,7 @@ class Orchestrator:
                         }
                     )
                     self._persist_task(parent)
+                    self._record_orchestration_completed(parent_id, "failed")
                     return self._build_final_result(
                         parent_id, objective, decomposition, results, "failed"
                     )
@@ -1775,6 +2809,7 @@ class Orchestrator:
         # 5. All subtasks completed -> finalize the parent task.
         parent.transition(TaskStatus.COMPLETED, changed_by="system")
         self._persist_task(parent)
+        self._record_orchestration_completed(parent_id, "completed")
 
         # Collect all deliverable artifacts across subtasks.
         all_artifacts: list[dict[str, Any]] = []

@@ -1,0 +1,21 @@
+arrc (2.3.0-1) unstable; urgency=medium
+
+  * NG6 Prompt 2 — System-Wide Optimization, Integration & Product Validation
+  * Complete next-generation ARRC architecture with nine integrated subsystems
+  * Desktop Engineering Command Center with 8 views and design system
+  * CEFS: Continuous Engineering Feedback System (verification, quality gates, evidence)
+  * ELRS: Execution Ledger & Replay System (checkpoints, replay, provenance)
+  * Desktop Engineering Command Center with 6 primary navigation areas
+  * CEFS and ELRS fully integrated into Orchestrator execution flow
+  * BackendClient exposes CEFS/ELRS data and authorization
+  * E2E validation scenarios A–O all passing
+  * All 406 tests pass (389 NG1-NG5 + 17 NG6 E2E), zero regressions
+  * Desktop application entry points: arrc, arrc-desktop, arrc-mcp
+  * MCP server stdio entry point for Kilo integration
+  * Design system with dark graphite/midnight blue theme
+  * Replay safety policy with 5-level classification
+  * Replay engine with 6 modes (resume, retry, selective, verification, diagnostic, dry-run)
+  * Packaging: wheel, sdist, Debian package
+  * Security: replay safety enforcement, authorization boundaries, secret redaction
+
+ -- ARRC Maintainers <maintainers@arrc.dev>  Mon, 30 Dec 2026 20:30:00 +0000

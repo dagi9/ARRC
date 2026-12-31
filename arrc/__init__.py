@@ -1,2 +1,2 @@
-"""ARRC 2.2 — Autonomous Multi-Agent System package."""
-__version__ = "2.2.0"
+"""ARRC 2.3 — Autonomous Multi-Agent System package."""
+__version__ = "2.3.0"

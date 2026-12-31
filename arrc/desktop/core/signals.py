@@ -52,6 +52,14 @@ class BackendSignals(QObject):
     system_events_loaded = Signal(list)     # list of system event dicts
     system_events_error = Signal(str)
 
+    # Observability metrics and task event history
+    metrics_loaded = Signal(dict)           # aggregated metrics dict
+    metrics_error = Signal(str)
+    task_events_loaded = Signal(list)       # lifecycle events for a task
+    task_events_error = Signal(str)
+    task_history_loaded = Signal(list)      # task-level execution history
+    task_history_error = Signal(str)
+
     # Configuration
     config_loaded = Signal(dict)            # safe config dict
     config_error = Signal(str)
@@ -63,4 +71,24 @@ class BackendSignals(QObject):
     # Application lifecycle
     backend_initialized = Signal(bool)      # success/failure
     backend_shutdown = Signal()
+
+    # CEFS verification data
+    cefs_plans_loaded = Signal(list)          # list of verification plan dicts
+    cefs_plans_error = Signal(str)
+    cefs_evidence_loaded = Signal(list)       # list of evidence dicts
+    cefs_evidence_error = Signal(str)
+    cefs_failures_loaded = Signal(list)       # list of failure dicts
+    cefs_failures_error = Signal(str)
+
+    # ELRS execution history
+    elrs_timeline_loaded = Signal(list)       # list of event dicts
+    elrs_timeline_error = Signal(str)
+    elrs_checkpoints_loaded = Signal(list)    # list of checkpoint dicts
+    elrs_checkpoints_error = Signal(str)
+
+    # Authorization
+    authorization_requests_loaded = Signal(list)  # list of pending auth requests
+    authorization_requests_error = Signal(str)
+    authorization_decided = Signal(dict)      # approval/rejection result
+    authorization_decision_error = Signal(str)
 

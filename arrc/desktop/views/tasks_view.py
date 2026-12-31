@@ -304,6 +304,25 @@ class TasksView(QWidget):
         self._tasks.append(task)
         self._populate_table(self._tasks)
 
+    @Slot(list)
+    def on_task_history_loaded(self, events: list[dict[str, Any]]) -> None:
+        """Handle task lifecycle event history (on-demand)."""
+        count = len(events)
+        if count == 0:
+            self.error_label.setText("No lifecycle events recorded for this task.")
+            self.error_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+            self.error_label.show()
+            return
+        # Show a compact summary of the last few events
+        last = events[-1] if events else {}
+        summary = (
+            f"Task history: {count} event(s). "
+            f"Latest: {last.get('event_type', 'unknown')} at {last.get('timestamp', '')}"
+        )
+        self.error_label.setText(summary)
+        self.error_label.setStyleSheet(f"color: {FG_TEXT_MUTED}; font-size: {FONT_SIZE_SM};")
+        self.error_label.show()
+
     @Slot(str)
     def on_task_create_error(self, error: str) -> None:
         """Handle task creation error."""
@@ -397,7 +416,8 @@ class TasksView(QWidget):
         )
 
     def _on_task_double_clicked(self, row: int, column: int) -> None:
-        """Handle task row double-click - show detail."""
+        """Handle task row double-click - show detail and lifecycle history."""
         task_id = self.task_table.item(row, 0).text()
         if self.backend_client:
             self.backend_client.get_task_detail(task_id)
+            self.backend_client.get_task_history(task_id)

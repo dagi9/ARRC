@@ -519,6 +519,7 @@ class AgentRuntime:
         then falls back to ActionParser.parse() on content.
         """
         # LiteLLM native tool calls take precedence
+        print(f"  [PARSE_MODEL] response.tool_calls={response.tool_calls}, type={type(response.tool_calls)}, len={len(response.tool_calls) if response.tool_calls else 'N/A'}")
         if response.tool_calls:
             tc = response.tool_calls[0]
             try:
@@ -554,6 +555,7 @@ class AgentRuntime:
         if self.modular_mcp is None:
             return {"error": {"code": "not_found", "message": "ModularMCP not configured"}}
 
+        print(f"  [AGENT_RUNTIME] Executing tool: {tool_invocation.tool_name}, args_keys={list(tool_invocation.arguments.keys()) if tool_invocation.arguments else {}}")
         try:
             invoke = self.modular_mcp.invoke_tool(
                 module_id="arrc-workspace",
@@ -799,6 +801,7 @@ class AgentRuntime:
         # Main execution loop
         while iterations < self.max_iterations:
             iterations += 1
+            print(f"  [AGENT_RUNTIME] Iteration {iterations}/{self.max_iterations}, agent={self.agent_id}")
 
             # Check cancellation
             if self._cancelled:
@@ -894,11 +897,13 @@ class AgentRuntime:
 
             # Parse model response into action
             parsed = self._parse_model_response(response)
+            print(f"  [AGENT_RUNTIME] Parsed action_type: {parsed.action_type}, tool_calls={len(response.tool_calls)}")
 
-            # A response with empty final content (e.g. reasoning-only output
-            # from a reasoning model) is incomplete and must not count as
-            # successful task completion.
-            if response.is_incomplete:
+            # A response with empty final content but tool calls is a reasoning
+            # model requesting action — execute the tool calls rather than
+            # discarding them. Only treat as incomplete when there is nothing
+            # to act on (no tool calls and no final content).
+            if response.is_incomplete and not response.tool_calls:
                 logger.warning(
                     "Model response incomplete (empty final content)",
                     extra={

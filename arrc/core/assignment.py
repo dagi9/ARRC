@@ -38,7 +38,12 @@ _CAPABILITY_TO_TOOL: dict[str, str] = {
     "bash.execute": "bash.execute",
 }
 
-from arrc.core.agent_registry import AgentInfo, AgentRegistry, AgentRole
+from arrc.core.agent_registry import (
+    AgentInfo,
+    AgentRegistry,
+    AgentRole,
+    AgentStatus,
+)
 from arrc.core.logging import logger
 from arrc.core.model_registry import ModelAvailability, ModelRegistry
 from arrc.core.model_router import ModelRouter
@@ -138,6 +143,56 @@ class AgentAssigner:
             f"task {task_id}: no eligible agent/model for capabilities "
             f"{required_capabilities} (roles tried: {candidate_roles})"
         )
+
+    # ------------------------------------------------------------------
+    # M9.3.3: existing-agent reuse
+    # ------------------------------------------------------------------
+
+    async def select_existing_agent(
+        self,
+        required_capabilities: list[str] | None = None,
+        preferred_role: str | None = None,
+        exclude_busy: bool = True,
+    ) -> AgentInfo | None:
+        """Return an existing idle agent qualified for the capabilities, or None.
+
+        Prefers reusing an already-spawned IDLE agent over spawning a new
+        one, keeping the agent count low. Only agents whose role permissions
+        cover the required capabilities are considered. When exclude_busy is
+        True, agents with a current task or RUNNING status are skipped.
+        """
+        required_capabilities = list(required_capabilities or [])
+        try:
+            agents = await self.registry.list_agents()
+        except Exception:
+            return None
+
+        candidate_roles = self._candidate_roles(
+            required_capabilities, preferred_role
+        )
+        if not candidate_roles:
+            return None
+
+        best: AgentInfo | None = None
+        best_key: tuple[int, int] | None = None  # (executions, created_order)
+
+        for agent in agents:
+            if agent.role.value not in candidate_roles:
+                continue
+            if exclude_busy and agent.status != AgentStatus.IDLE:
+                continue
+            if exclude_busy and agent.task_id is not None:
+                continue
+            if not self._role_satisfies_capabilities(agent.role.value, required_capabilities):
+                continue
+            # Prefer the agent with the fewest prior executions (least loaded),
+            # then the earliest created.
+            key = (len(agent.execution_history), 0)
+            if best_key is None or key < best_key:
+                best = agent
+                best_key = key
+
+        return best
 
     # ------------------------------------------------------------------
     # Internal helpers

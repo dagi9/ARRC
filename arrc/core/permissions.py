@@ -138,6 +138,10 @@ class PermissionService:
             "communication.create_channel",
             "communication.join_channel",
             "communication.get_agent_status",
+            "observability.get_task_history",
+            "observability.get_metrics",
+            "observability.get_agent_stats",
+            "observability.get_event_types",
         })
 
         # Innovation Analyst: discovery and communication tools

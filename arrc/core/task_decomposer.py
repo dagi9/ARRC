@@ -57,10 +57,15 @@ class SubtaskSpec:
     objective: str  # the original user objective, preserved
     required_capabilities: list[str] = field(default_factory=list)
     expected_output: str = ""
+    expected_deliverables: list[str] = field(default_factory=list)
     acceptance_criteria: list[str] = field(default_factory=list)
     dependencies: list[str] = field(default_factory=list)
     priority: int = 50
     assigned_role: str | None = None
+    assigned_agent: str | None = None
+    execution_order: int | None = None
+    conflict_risk: int = 0           # 0..100, higher = greater file/write conflict risk
+    parent_task_id: str | None = None
     status: SubtaskSpecStatus = SubtaskSpecStatus.PENDING
     retry_policy: RetryPolicy = field(default_factory=RetryPolicy)
     execution_history: list[dict[str, Any]] = field(default_factory=list)
@@ -73,10 +78,15 @@ class SubtaskSpec:
             "objective": self.objective,
             "required_capabilities": self.required_capabilities,
             "expected_output": self.expected_output,
+            "expected_deliverables": self.expected_deliverables,
             "acceptance_criteria": self.acceptance_criteria,
             "dependencies": self.dependencies,
             "priority": self.priority,
             "assigned_role": self.assigned_role,
+            "assigned_agent": self.assigned_agent,
+            "execution_order": self.execution_order,
+            "conflict_risk": self.conflict_risk,
+            "parent_task_id": self.parent_task_id,
             "status": self.status.value,
             "retry_policy": {
                 "max_attempts": self.retry_policy.max_attempts,
@@ -248,6 +258,7 @@ def decompose_objective(
                     objective=objective,
                     required_capabilities=_infer_capabilities(description, role),
                     expected_output=f"A structured {delim} artifact",
+                    expected_deliverables=[delim],
                     acceptance_criteria=[
                         f"{delim} artifact is produced",
                         f"{delim} content satisfies acceptance criteria",
@@ -255,6 +266,7 @@ def decompose_objective(
                     dependencies=[],
                     priority=50,
                     assigned_role=role,
+                    execution_order=idx + 1,
                 )
             )
         # Synthesis step depends on all deliverables (if more than one).
@@ -273,6 +285,7 @@ def decompose_objective(
                         "synthesis report", "backend_builder"
                     ),
                     expected_output="A consolidated recommendation report",
+                    expected_deliverables=["consolidated recommendation report"],
                     acceptance_criteria=[
                         "Consolidated report references all deliverables",
                         "Report satisfies acceptance criteria",
@@ -280,6 +293,7 @@ def decompose_objective(
                     dependencies=dep_ids,
                     priority=60,
                     assigned_role="backend_builder",
+                    execution_order=len(subtasks) + 1,
                 )
             )
     else:
@@ -293,10 +307,12 @@ def decompose_objective(
                 objective=objective,
                 required_capabilities=_infer_capabilities(objective, role),
                 expected_output="Task deliverable",
+                expected_deliverables=["task deliverable"],
                 acceptance_criteria=["Objective is satisfied"],
                 dependencies=[],
                 priority=50,
                 assigned_role=role,
+                execution_order=1,
             )
         )
 

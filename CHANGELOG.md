@@ -1,6 +1,36 @@
 # Changelog
 
-All notable changes to ARRC 2.2 are documented in this file.
+All notable changes to ARRC are documented in this file.
+
+## [2.3.0] — ARRC 2.3 Production Maturity & Product Readiness (M10)
+
+### Added
+
+- M10.1: E2E validation hardening — strict recovery-outcome assertions,
+  duplicate side-effect prevention, isolated temp workspaces/databases,
+  new E2E-2b (recovery exhausted → terminal FAILED) scenario
+- M10.3: Real performance baselines (scripts/m10_3_baseline.py): config load,
+  SQLite migrate, agent spawn, orchestrator init, task creation, RSS, CPU
+- M10.4: Desktop first-run MCP configuration fix — MCP server launched via
+  `sys.executable -m arrc.mcp.stdio_server` (not the Kilo binary); added
+  missing `shutil`/`sys`/`PROJECT_ROOT` imports; fixed `McpState.EXTERNAL`
+  → `McpState.CLIENT_NOT_CONNECTED` in `McpInfo.mark_healthy()`
+- M10.5: Version bump 2.2.0 → 2.3.0 across pyproject.toml and arrc/__init__.py
+
+### Changed
+
+- Orchestrator `execute_objective()` recovery loop no longer re-runs tasks
+  that have reached a terminal state (prevents `failed -> failed` transition
+  crash during bounded recovery)
+- Orchestrator imports `delegation_event` from observability (fixes
+  `NameError` in delegation path)
+
+### Fixed
+
+- `test_orchestrator_delegates` (`delegation_event` missing import)
+- `_execute_subtask_with_recovery` terminal-state crash
+- Setup wizard MCP configuration (wrong command / missing imports)
+- Desktop MCP state (`McpState.EXTERNAL` did not exist)
 
 ## [2.2.0]
 
