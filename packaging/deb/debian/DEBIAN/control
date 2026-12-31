@@ -3,8 +3,8 @@ Version: 2.3.0-1
 Architecture: all
 Maintainer: ARRC Maintainers <maintainers@arrc.dev>
 Installed-Size: 51200
-Depends: python3 (>= 3.10), python3-yaml (>= 6.0), python3-psutil, python3-pyside6 (>= 6.0), python3-redis, python3-pyyaml, python3-psutil, redis-server, python3-pip
-Recommends: python3-pyside6 (>= 6.0), redis-server, python3-pip, curl
+Depends: python3 (>= 3.10), python3-yaml (>= 6.0), python3-psutil, python3-redis, redis-server, python3-pip
+Recommends: python3-pyside6 (>= 6.0), curl
 Suggests: git, python3-venv, python3-dev
 Homepage: https://github.com/dagi9/ARRC
 Description: ARRC — Autonomous Resource & Reasoning Coordinator
