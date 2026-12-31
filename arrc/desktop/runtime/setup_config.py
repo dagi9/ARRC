@@ -249,10 +249,11 @@ def write_secret_env(
 def set_nvidia_api_key(api_key: str, path: Path | None = None) -> None:
     """Store the NVIDIA NIM API key in secrets.env.
 
-    The key is stored under the ``NVIDIA_API_KEY`` key so that
-    ``GatewayClient`` and ``start_arrc.sh`` can pick it up automatically.
+    The key is stored under both ``NVIDIA_API_KEY`` and ``NVIDIA_NIM_API_KEY``
+    so that all components (LiteLLM, nvidia_nim provider, ARRC) can find it.
     """
     write_secret_env("NVIDIA_API_KEY", api_key, path)
+    write_secret_env("NVIDIA_NIM_API_KEY", api_key, path)
 
 
 def set_litellm_master_key(master_key: str, path: Path | None = None) -> None:
