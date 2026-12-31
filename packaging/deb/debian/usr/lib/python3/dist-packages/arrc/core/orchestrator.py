@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -119,6 +120,17 @@ class Orchestrator:
     def __init__(self, config: ARRCConfig | None = None, db: Database | None = None, model_router: ModelRouter | None = None) -> None:
         self.config = config
         self.db = db or get_db()
+        # Additive task context columns (run regardless of schema version).
+        for column_sql in (
+            "ALTER TABLE tasks ADD COLUMN project_id TEXT",
+            "ALTER TABLE tasks ADD COLUMN workspace_root TEXT",
+        ):
+            try:
+                self.db.execute(column_sql)
+                self.db.commit()
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    pass
         self.registry = AgentRegistry(max_agents=config.resources.max_agents if config else 7)
         self.delegation = DelegationTracker()
         self.qa_reviewer: QAReviewer | None = None
@@ -142,7 +154,7 @@ class Orchestrator:
         self._loop_task: asyncio.Task | None = None
         self._stats = OrchestratorStats()
         self._agent_counter = 0
-        self._task_counter = 0
+        self._task_counter = self._load_task_counter()
         self._artifact_manager = ArtifactManager(db)
         self._permission_service = get_permission_service()
         self._communication_service: CommunicationService | None = None
@@ -498,9 +510,25 @@ class Orchestrator:
     # Task management
     # ------------------------------------------------------------------
 
+    def _load_task_counter(self) -> int:
+        """Load the highest task counter from the database to avoid duplicates."""
+        try:
+            row = self.db.fetchone(
+                "SELECT MAX(CAST(SUBSTR(task_id, 6) AS INTEGER)) FROM tasks WHERE task_id LIKE 'task-%'"
+            )
+            if row and row[0] is not None:
+                return int(row[0])
+        except Exception:  # noqa: BLE001
+            pass
+        return 0
+
     def _next_task_id(self) -> str:
-        self._task_counter += 1
-        return f"task-{self._task_counter:06d}"
+        row = self.db.fetchone(
+            "SELECT MAX(CAST(SUBSTR(task_id, 6) AS INTEGER)) FROM tasks WHERE task_id LIKE 'task-%'"
+        )
+        counter = int(row[0]) + 1 if row and row[0] is not None else 1
+        self._task_counter = counter
+        return f"task-{counter:06d}"
 
     async def create_task(
         self,

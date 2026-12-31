@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import threading
 from typing import Any, Optional
 
@@ -111,6 +112,17 @@ class BackendClient(QObject):
         try:
             self.config = load_config()
             self.db = init_db(self.config.sqlite_path)
+            # Additive task context columns (run regardless of schema version).
+            for column_sql in (
+                "ALTER TABLE tasks ADD COLUMN project_id TEXT",
+                "ALTER TABLE tasks ADD COLUMN workspace_root TEXT",
+            ):
+                try:
+                    self.db.execute(column_sql)
+                    self.db.commit()
+                except sqlite3.OperationalError as exc:
+                    if "duplicate column" not in str(exc).lower():
+                        pass
 
             self.orchestrator = Orchestrator(config=self.config, db=self.db)
             self.registry = self.orchestrator.registry
